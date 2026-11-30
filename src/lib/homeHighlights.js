@@ -1,4 +1,4 @@
-import { effectiveStatus, timeRemaining, isClosestMode } from "@/lib/auction";
+import { effectiveStatus, timeRemaining } from "@/lib/auction";
 import { selectHomeAuctions, isRunningAuction } from "@/lib/homeShowcase";
 
 const HOUR = 60 * 60 * 1000;
@@ -72,13 +72,14 @@ export function homeHighlights(auctions = [], { userId = null, balance = 0, now 
 }
 
 /**
- * Auctions whose bids may appear in the /home activity feed: live ones with
- * public bids (sealed "closest" auctions keep their numbers secret). Sorted,
- * so the feed's cache key and realtime filter don't change with list order.
+ * Auctions whose bids appear in the /home activity feed: every live one.
+ * Sealed ("closest") auctions are included too; the server function behind
+ * the feed leaves other participants' numbers out. Sorted, so the feed's
+ * cache key and realtime filter don't change with list order.
  */
 export const feedAuctionIds = (auctions = []) =>
   auctions
-    .filter((a) => isRunning(a) && effectiveStatus(a) === "live" && !isClosestMode(a))
+    .filter((a) => isRunning(a) && effectiveStatus(a) === "live")
     .map((a) => a.id)
     .sort()
     .slice(0, 50);

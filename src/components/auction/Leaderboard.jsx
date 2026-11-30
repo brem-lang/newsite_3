@@ -22,9 +22,13 @@ export default function Leaderboard({
   allBids = null,
 }) {
   const { t } = useI18n();
-  const { rows, reveal, streak } = buildLeaderboard({ bids, currentUserId, live, closest, target });
-  const [showAll, setShowAll] = React.useState(false);
   const log = Array.isArray(allBids) ? allBids : [];
+  // Sealed rounds: the bids table only returns the viewer's own rows (row-level
+  // security), so rank from the server's full round log instead. Until that
+  // has loaded, fall back to what the table returned.
+  const source = closest && Array.isArray(allBids) ? allBids : bids;
+  const { rows, reveal, streak } = buildLeaderboard({ bids: source, currentUserId, live, closest, target });
+  const [showAll, setShowAll] = React.useState(false);
   const nameOf = (id) => (id === currentUserId ? t.auction.you : (names?.[id] || t.auction.bidder || "Bidder"));
 
   return (

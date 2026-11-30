@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Gavel, Radio } from "lucide-react";
+import { Gavel, Lock, Radio } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useNow } from "@/lib/useNow";
 import ActivityList from "@/components/home/dashboard/ActivityList";
@@ -44,7 +44,9 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
       {rows.map((b) => {
         const auction = auctionsById[b.auction_id];
         const ts = new Date(b.created_date || 0).getTime();
-        const mine = !!userId && b.user_id === userId;
+        const mine = !!userId && !!b.mine;
+        // null = someone else's number in a sealed round: never shown.
+        const sealed = b.amount == null;
         const fresh = now - ts < FRESH_MS;
         return (
           <li key={b.id}>
@@ -75,9 +77,16 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
                   {ago(ts, now, t)}
                 </span>
               </span>
-              <span className="shrink-0 text-sm font-extrabold text-primary tabular-nums">
-                {t.common.currency}{Number(b.amount || 0).toFixed(2)}
-              </span>
+              {sealed ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  {t.dash.sealedBid}
+                </span>
+              ) : (
+                <span className="shrink-0 text-sm font-extrabold text-primary tabular-nums">
+                  {t.common.currency}{Number(b.amount || 0).toFixed(2)}
+                </span>
+              )}
             </Link>
           </li>
         );
@@ -88,7 +97,7 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
 
 /**
  * Recent activity on /home: "Live bids" (everyone's bids on live auctions,
- * names hidden, sealed auctions never included) and "Your wallet" (the
+ * names hidden; other people's sealed numbers show as "Sealed") and "Your wallet" (the
  * user's own transactions). `fill` makes the list take the parent's height
  * and scroll inside it (desktop, beside the spotlight).
  */

@@ -405,6 +405,7 @@ const translations = {
       someone: "Someone",
       youShort: "You",
       bidOn: "bid on",
+      sealedBid: "Sealed",
       noBids: "No bids yet. Be the first to bid.",
       agoNow: "just now",
       agoSec: "{n}s ago",

@@ -5,9 +5,11 @@ import { auctionKeys, bidKeys, chatKeys, fulfilmentKeys, walletKeys } from "./ke
 
 export const BID_PAGE = 50;
 const RECENT_BIDS = 20;
-const RECENT_BID_FIELDS = "id,auction_id,user_id,amount,created_date,archived";
+const RECENT_BIDS_POLL_MS = 15_000;
+const RECENT_BIDS_THROTTLE_MS = 1000;
 const BID_SUMMARY_FIELDS = "auction_id,user_id,amount,archived";
 const BID_STATE_THROTTLE_MS = 1500;
+const SEALED_BID_STATE_POLL_MS = 5000;
 const EMPTY_BID_STATE = { burned: [], mine: [] };
 
 /* -------------------------------- queries ------------------------------- */
@@ -106,16 +108,26 @@ export const bidQueries = {
     }),
   /**
    * The newest bids across the given live auctions, for the /home feed.
-   * Pass only auctions whose bids are public (never sealed/"closest" ones).
+   * Read through recent_bid_activity, which never says who bid and leaves the
+   * amount out (null) on other people's bids in sealed "closest" auctions.
+   * Rows: { id, auction_id, created_date, mine, amount | null }.
    */
   recent: (viewer, auctionIds = []) =>
     queryOptions({
       queryKey: bidKeys.recent(viewer, auctionIds),
-      queryFn: async () =>
-        auctionIds.length
-          ? ((await base44.entities.Bid.filterFields(RECENT_BID_FIELDS, { auction_id: auctionIds }, "-created_date", RECENT_BIDS).catch(() => [])) || [])
-              .filter((b) => !b.archived)
-          : [],
+      queryFn: async () => {
+        if (!viewer || !auctionIds.length) return [];
+        const rows = await base44
+          .rpc("recent_bid_activity", { _auction_ids: auctionIds, _limit: RECENT_BIDS })
+          .catch(() => []);
+        return (rows || []).map((r) => ({
+          id: r.id,
+          auction_id: r.auction_id,
+          created_date: r.created_date,
+          mine: !!r.is_mine,
+          amount: r.amount ?? null,
+        }));
+      },
       staleTime: 15_000,
     }),
   /** Light bid rows across auctions: counts + "my bid" per auction. */
@@ -136,27 +148,42 @@ export function useAuctionList(viewer, limit, options = {}) {
 }
 
 /**
- * Live bid feed for /home: the cached newest bids plus one realtime stream
- * filtered to the same auctions on the server; new bids are prepended from
- * the event payload (no refetch). A reconnect re-reads the list.
+ * Live bid feed for /home. The list always comes from the server function
+ * (it decides which amounts may be shown), so a realtime bid event only
+ * triggers a re-read, at most once per window. Realtime never delivers other
+ * people's sealed bids (row-level security), so a slow poll picks those up.
  */
 export function useRecentBids(viewer, auctionIds = []) {
   const qc = useQueryClient();
-  const options = bidQueries.recent(viewer, auctionIds);
-  const query = useQuery(options);
   const idsKey = auctionIds.join(",");
+  const on = !!viewer && !!idsKey;
+  const query = useQuery({
+    ...bidQueries.recent(viewer, auctionIds),
+    refetchInterval: on ? RECENT_BIDS_POLL_MS : false,
+    refetchIntervalInBackground: false,
+  });
   useEffect(() => {
-    if (!idsKey) return undefined;
+    if (!on) return undefined;
     const key = bidKeys.recent(viewer, idsKey.split(","));
-    return base44.entities.Bid.subscribe(
+    let timer = null;
+    const refresh = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+      }, RECENT_BIDS_THROTTLE_MS);
+    };
+    const unsubscribe = base44.entities.Bid.subscribe(
       (ev) => {
-        const row = ev.data || {};
-        if (!row.id || ev.type !== "create" || row.archived) return;
-        qc.setQueryData(key, (prev = []) => [row, ...prev.filter((b) => b.id !== row.id)].slice(0, RECENT_BIDS));
+        if (ev.type === "create") refresh();
       },
-      { filter: `auction_id=in.(${idsKey})`, onReconnect: () => qc.invalidateQueries({ queryKey: key }) }
+      { filter: `auction_id=in.(${idsKey})`, onReconnect: refresh },
     );
-  }, [qc, viewer, idsKey]);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [qc, viewer, idsKey, on]);
   return query;
 }
 
@@ -235,9 +262,15 @@ export function useLiveAuction(id) {
   const auctionQuery = useQuery(auctionQueries.detail(id));
   const bidsQuery = useQuery(bidQueries.byAuction(id));
   const auction = auctionQuery.data;
+  // In a live sealed round realtime only carries the viewer's own bids (row-
+  // level security), so the leaderboard, built from the bid state's round log,
+  // re-reads it on a short poll to show everyone else's bids.
+  const sealedLive = auction?.mode === "closest" && auction?.status === "live";
   const bidStateQuery = useQuery({
     ...auctionQueries.bidState(id),
     enabled: !!auction?.id,
+    refetchInterval: sealedLive ? SEALED_BID_STATE_POLL_MS : false,
+    refetchIntervalInBackground: false,
   });
 
   const reload = useCallback(() => {
