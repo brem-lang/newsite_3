@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/admin/ConfirmDialog";
 import TestBadge from "@/components/admin/TestBadge";
 import { cn } from "@/lib/utils";
-import { MAX_HOME_SLOTS } from "@/lib/homeShowcase";
+import { MAX_HOME_SLOTS, compareFeatured } from "@/lib/homeShowcase";
 import SelectField from "@/components/ui/select-field";
 import AdminPagination from "@/components/admin/AdminPagination";
 
@@ -91,54 +91,61 @@ export default function AdminAuctions() {
 
   const MAX_FEATURED = MAX_HOME_SLOTS;
   // Only auctions that can actually surface on home count toward the slots.
+  // Sorted by stored order (ties: newest first) so duplicate or missing numbers
+  // from older edits still give one stable sequence; positions are 1..n of this list.
   const featuredList = auctions
     .filter((a) => a.featured && !["ended", "voided", "voiding", "archived"].includes(a.status))
-    .sort((a, b) => (a.featured_order || 0) - (b.featured_order || 0));
+    .sort((a, b) => compareFeatured(a, b) || new Date(b.created_date || 0) - new Date(a.created_date || 0));
+  const positionOf = (auction) => featuredList.findIndex((a) => a.id === auction.id) + 1;
 
-  const toggleFeatured = async (auction) => {
-    const next = !auction.featured;
-    if (next && featuredList.length >= MAX_FEATURED) {
-      toast.error(t.admin.featuredLimit);
-      return;
-    }
-    setAuctions((prev) => prev.map((x) => (x.id === auction.id ? { ...x, featured: next } : x)));
+  /**
+   * Saves a new highlight sequence: every listed auction gets featured_order
+   * 1..n, and `unstar` (if given) is cleared. Only rows whose stored values
+   * change are written, so the numbers never drift, repeat or leave gaps.
+   */
+  const saveFeatured = async (ordered, { unstar = null, star = null } = {}) => {
+    const patches = new Map();
+    ordered.forEach((a, i) => {
+      if (!a.featured || a.featured_order !== i + 1) patches.set(a.id, { featured: true, featured_order: i + 1 });
+    });
+    if (unstar) patches.set(unstar.id, { featured: false, featured_order: 0 });
+    setAuctions((prev) => prev.map((x) => (patches.has(x.id) ? { ...x, ...patches.get(x.id) } : x)));
     try {
-      await base44.entities.Auction.update(auction.id, {
-        featured: next,
-        featured_order: next ? featuredList.length + 1 : 0
-      });
-      logAdminAction(next ? "auction.feature" : "auction.unfeature", { targetType: "auctions", targetId: auction.id, details: auction.title });
-      toast.success(next ? t.admin.featuredOn : t.admin.featuredOff);
-      load();
+      await Promise.all([...patches].map(([id, patch]) => base44.entities.Auction.update(id, patch)));
+      if (star) {
+        logAdminAction("auction.feature", { targetType: "auctions", targetId: star.id, details: star.title });
+        toast.success(t.admin.featuredOn);
+      } else if (unstar) {
+        logAdminAction("auction.unfeature", { targetType: "auctions", targetId: unstar.id, details: unstar.title });
+        toast.success(t.admin.featuredOff);
+      }
     } catch (e) {
-      setAuctions((prev) => prev.map((x) => (x.id === auction.id ? { ...x, featured: auction.featured } : x)));
       toast.error(e.message || "Error");
+    } finally {
+      load();
     }
   };
 
-  /** Moves a starred auction up/down in the home-page order. */
-  const moveFeatured = async (auction, delta) => {
-    const idx = featuredList.findIndex((a) => a.id === auction.id);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= featuredList.length) return;
-    const reordered = [...featuredList];
-    [reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
-    setAuctions((prev) =>
-      prev.map((x) => {
-        const pos = reordered.findIndex((r) => r.id === x.id);
-        return pos >= 0 ? { ...x, featured_order: pos + 1 } : x;
-      })
-    );
-    try {
-      await Promise.all(
-        reordered.map((a, i) => base44.entities.Auction.update(a.id, { featured_order: i + 1 }))
-      );
-      logAdminAction("auction.reorder", { targetType: "auctions", targetId: auction.id, details: auction.title });
-      load();
-    } catch (e) {
-      toast.error(e.message || "Error");
-      load();
+  const toggleFeatured = (auction) => {
+    if (auction.featured) {
+      return saveFeatured(featuredList.filter((a) => a.id !== auction.id), { unstar: auction });
     }
+    if (featuredList.length >= MAX_FEATURED) {
+      toast.error(t.admin.featuredLimit);
+      return;
+    }
+    return saveFeatured([...featuredList, auction], { star: auction });
+  };
+
+  /** Puts a starred auction at position `to` (1-based); the others shift to make room. */
+  const setFeaturedPosition = async (auction, to) => {
+    const from = positionOf(auction);
+    const target = Math.min(Math.max(1, Number(to) || 1), featuredList.length);
+    if (from < 1 || target === from) return;
+    const reordered = featuredList.filter((a) => a.id !== auction.id);
+    reordered.splice(target - 1, 0, auction);
+    await saveFeatured(reordered);
+    logAdminAction("auction.reorder", { targetType: "auctions", targetId: auction.id, details: `${auction.title} → #${target}` });
   };
 
   const openNew = () => { setEditing(null); setDialogOpen(true); };
@@ -339,30 +346,42 @@ export default function AdminAuctions() {
                         >
                           <Star className={cn("w-4 h-4", a.featured && "fill-current")} />
                         </Button>
-                        {a.featured && (
+                        {positionOf(a) > 0 && (
                           <div className="flex flex-col">
                             <button
                               type="button"
-                              onClick={() => moveFeatured(a, -1)}
+                              disabled={positionOf(a) <= 1}
+                              onClick={() => setFeaturedPosition(a, positionOf(a) - 1)}
                               title={t.admin.moveUp || "Move up"}
                               aria-label={t.admin.moveUp || "Move up"}
-                              className="h-4 w-6 grid place-items-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary"
+                              className="h-4 w-6 grid place-items-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none"
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => moveFeatured(a, 1)}
+                              disabled={positionOf(a) >= featuredList.length}
+                              onClick={() => setFeaturedPosition(a, positionOf(a) + 1)}
                               title={t.admin.moveDown || "Move down"}
                               aria-label={t.admin.moveDown || "Move down"}
-                              className="h-4 w-6 grid place-items-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary"
+                              className="h-4 w-6 grid place-items-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none"
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
-                        {a.featured && (
-                          <span className="text-[10px] font-semibold text-primary tabular-nums">#{a.featured_order || "-"}</span>
+                        {positionOf(a) > 0 && (
+                          <select
+                            value={positionOf(a)}
+                            onChange={(e) => setFeaturedPosition(a, e.target.value)}
+                            title={t.admin.featuredPosition || "Highlight position"}
+                            aria-label={t.admin.featuredPosition || "Highlight position"}
+                            className="h-7 rounded-md border border-primary/40 bg-primary/10 px-1 text-[11px] font-semibold text-primary tabular-nums outline-none focus:ring-2 focus:ring-primary/30"
+                          >
+                            {featuredList.map((_, i) => (
+                              <option key={i} value={i + 1}>#{i + 1}</option>
+                            ))}
+                          </select>
                         )}
                       </div>
                     </td>

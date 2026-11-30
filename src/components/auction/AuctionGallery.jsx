@@ -2,6 +2,24 @@ import React from "react";
 import { Image } from "@/components/ui/image";
 import { useI18n } from "@/lib/i18n";
 
+/**
+ * The product photo, filling the auction card's shape (415:285) edge to edge
+ * like the cards do, with no blurred side bands. Images saved by the admin
+ * resize editor are exactly this shape, so nothing is cut off for them.
+ */
+export function AuctionPhoto({ auction, className }) {
+  return (
+    <div className={className ?? "relative aspect-[415/285] overflow-hidden bg-muted"}>
+      <Image
+        src={auction.image_url}
+        alt={auction.title}
+        fittingType="fill"
+        className="absolute inset-0 h-full w-full"
+      />
+    </div>
+  );
+}
+
 export default function AuctionGallery({ auction }) {
   const { t } = useI18n();
   return (

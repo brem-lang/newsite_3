@@ -28,7 +28,7 @@ export default function AuctionCard({ auction, yourBid }) {
       : "bg-muted text-muted-foreground border-border";
 
   return (
-    <Link to="/auction/$id" params={{ id: auction.id }} className="group relative block overflow-hidden rounded-xl border border-border bg-card shadow-[0_14px_32px_-24px_hsl(var(--accent)/0.45)] transition-all hover:-translate-y-1 hover:border-accent/45">
+    <Link to="/auction/$id" params={{ id: auction.id }} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_14px_32px_-24px_hsl(var(--accent)/0.45)] transition-all hover:-translate-y-1 hover:border-accent/45">
       <div className="absolute inset-0 overflow-hidden bg-muted">
         <Image src={auction.image_url} alt={auction.title} className="w-full h-full transition-transform duration-500 group-hover:scale-105" fittingType="fill" />
       </div>
@@ -40,7 +40,9 @@ export default function AuctionCard({ auction, yourBid }) {
           {symbol}{auction.entry_fee}
         </span>
       </div>
-      <div className="photo-fade relative -mt-10 p-4 pt-10 space-y-3">
+      {/* flex-1: a card stretched to its row height must stay covered to
+          the bottom, or the photo behind shows through as a band. */}
+      <div className="photo-fade relative -mt-10 flex flex-1 flex-col p-4 pt-10 space-y-3">
         <div className="space-y-1">
           {(category || brand) && (
             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground truncate">
@@ -60,7 +62,7 @@ export default function AuctionCard({ auction, yourBid }) {
           <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-accent" />{filled}/{auction.max_subscribers}</span>
           <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-primary" />{status === "live" ? formatCountdownCompact(remaining, t) : status === "ended" ? t.auction.statusEnded : formatDuration(durationMinutes, t)}</span>
         </div>
-        <div className="flex items-end justify-between pt-3 border-t border-border/60">
+        <div className="mt-auto flex items-end justify-between pt-3 border-t border-border/60">
           <div>
             {yourBid != null && (
               <p className="text-[10px] font-bold text-primary">{t.auction.yourBid}: {symbol}{yourBid.toFixed(2)}</p>

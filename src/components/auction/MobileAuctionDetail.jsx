@@ -5,7 +5,7 @@ import {
   Heart, Share2, Plus, Minus, Trophy, X
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Image } from "@/components/ui/image";
+import { AuctionPhoto } from "@/components/auction/AuctionGallery";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
@@ -275,12 +275,11 @@ export default function MobileAuctionDetail({
       </div>
 
       {/* Product image */}
-      <div className="relative h-[238px] shrink-0 bg-muted sm:h-[280px]">
-        <Image src={auction.image_url} alt={auction.title} className="w-full h-full" fittingType="fill" />
-      </div>
+      {/* Shown whole in the card shape, over a blurred copy (as on the cards). */}
+      <AuctionPhoto auction={auction} className="relative aspect-[415/285] w-full shrink-0 overflow-hidden bg-muted" />
 
       {/* BODY */}
-      <div ref={swipeRef} className="flex flex-col px-5 pb-36 pt-5 text-foreground">
+      <div ref={swipeRef} className="flex flex-col px-5 pb-6 pt-5 text-foreground">
         {/* Screen 06 room card: title, big clock, bidders and top bid */}
         <div className="native-panel rounded-2xl px-4 py-4">
           <div className="flex items-start justify-between gap-3">

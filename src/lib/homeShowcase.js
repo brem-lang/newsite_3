@@ -14,6 +14,13 @@ export const isRunningAuction = (a) => {
 };
 
 /**
+ * Admin highlight order: starred auctions first, by their position (1, 2, …),
+ * ties broken by newest so the result is stable. Unstarred ones compare equal.
+ */
+export const featuredRank = (a) => (a?.featured ? Number(a.featured_order) || Number.MAX_SAFE_INTEGER - 1 : Number.MAX_SAFE_INTEGER);
+export const compareFeatured = (a, b) => featuredRank(a) - featuredRank(b);
+
+/**
  * Auctions shown on the home page, in the order the admin picked.
  * Ended/voided rounds never appear. When nothing is starred we fall back to
  * the newest still-running auctions so the home page is never empty.
@@ -22,7 +29,7 @@ export function selectHomeAuctions(auctions, limit = MAX_HOME_SLOTS) {
   const running = (auctions || []).filter(isRunningAuction);
   const featured = running
     .filter((a) => a.featured)
-    .sort((a, b) => (a.featured_order || 0) - (b.featured_order || 0));
+    .sort((a, b) => compareFeatured(a, b) || new Date(b.created_date || 0) - new Date(a.created_date || 0));
   const rest = running
     .filter((a) => !a.featured)
     .sort((a, b) => new Date(b.created_date || 0) - new Date(a.created_date || 0));

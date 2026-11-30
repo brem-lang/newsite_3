@@ -26,7 +26,7 @@ export default function HomeAuctionCard({ auction, yourBid }) {
   return (
     <Link
       to="/auction/$id" params={{ id: auction.id }}
-      className="native-panel group relative block rounded-xl overflow-hidden hover:border-accent/45 hover:-translate-y-1 transition-all"
+      className="native-panel group relative flex flex-col rounded-xl overflow-hidden hover:border-accent/45 hover:-translate-y-1 transition-all"
     >
       <div className="absolute inset-0 overflow-hidden bg-muted">
         <Image src={auction.image_url} alt={auction.title} className="w-full h-full transition-transform duration-500 group-hover:scale-105" fittingType="fill" />
@@ -39,7 +39,7 @@ export default function HomeAuctionCard({ auction, yourBid }) {
           {symbol}{auction.entry_fee}
         </span>
       </div>
-      <div className="photo-fade relative -mt-10 p-3 pt-10 sm:p-4 sm:pt-10 space-y-2 sm:space-y-3">
+      <div className="photo-fade relative -mt-10 flex flex-1 flex-col p-3 pt-10 sm:p-4 sm:pt-10 space-y-2 sm:space-y-3">
         <h3 className="font-display font-bold text-sm sm:text-base text-foreground leading-snug line-clamp-1">{auction.title}</h3>
         <div className="flex items-center gap-3 sm:gap-4 text-[11px] sm:text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-accent" />{filled}/{auction.max_subscribers}</span>
@@ -48,7 +48,7 @@ export default function HomeAuctionCard({ auction, yourBid }) {
         <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
           <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
         </div>
-        <div className="flex items-end justify-between gap-2 pt-2 sm:pt-3 border-t border-border">
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2 sm:pt-3 border-t border-border">
           <div className="min-w-0">
             {yourBid != null && (
               <p className="text-[10px] font-bold text-primary">{t.auction.yourBid}: {symbol}{yourBid.toFixed(2)}</p>

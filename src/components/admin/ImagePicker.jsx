@@ -19,7 +19,13 @@ const SORTS = [
   { value: "name", label: "Name A–Z" }
 ];
 
-export default function ImagePicker({ value, onChange, label = "Image" }) {
+/**
+ * layout "inline": small thumbnail + Upload button (compact forms).
+ * layout "panel": large preview that is itself the click/drop upload target.
+ */
+export default function ImagePicker({ value, onChange, label = "Image", layout = "inline" }) {
+  const panel = layout === "panel";
+  const [dragOver, setDragOver] = useState(false);
   const [pool, setPool] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -102,24 +108,72 @@ export default function ImagePicker({ value, onChange, label = "Image" }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-start gap-3">
-        <div className="w-20 h-20 shrink-0 rounded-lg border border-input bg-muted overflow-hidden flex items-center justify-center">
-          {value ? (
-            <img src={value} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <ImageIcon className="w-6 h-6 text-muted-foreground" />
+      {panel && (
+        // Large preview that doubles as the upload target: click or drop a file.
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            handleUpload(e.dataTransfer.files?.[0]);
+          }}
+          aria-label={value ? "Replace image" : "Upload image"}
+          className={cn(
+            "group relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg border-2 border-dashed bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            dragOver ? "border-primary bg-primary/5" : "border-input hover:border-muted-foreground/50"
           )}
-        </div>
-        <div className="flex-1 space-y-2">
-          <Input value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder="https://... or upload" />
+        >
+          {value ? (
+            <>
+              <img src={value} alt="" className="h-full w-full object-contain" />
+              <span className={cn(
+                "absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100",
+                dragOver && "opacity-100"
+              )}>
+                <span className="flex flex-col items-center gap-1.5 text-sm font-medium">
+                  <Upload className="h-6 w-6" />
+                  Click or drop to replace
+                </span>
+              </span>
+            </>
+          ) : (
+            <span className="flex flex-col items-center gap-2 px-6 text-center text-muted-foreground">
+              <Upload className="h-8 w-8" />
+              <span className="text-sm font-medium text-foreground">Click to upload or drag an image here</span>
+              <span className="text-xs">JPG, PNG, WebP or AVIF</span>
+            </span>
+          )}
+          {uploading && (
+            <span className="absolute inset-0 grid place-items-center bg-background/70 text-sm font-medium">Uploading...</span>
+          )}
+        </button>
+      )}
+      <div className="flex items-start gap-3">
+        {!panel && (
+          <div className="w-20 h-20 shrink-0 rounded-lg border border-input bg-muted overflow-hidden flex items-center justify-center">
+            {value ? (
+              <img src={value} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <ImageIcon className="w-6 h-6 text-muted-foreground" />
+            )}
+          </div>
+        )}
+        <div className="flex-1 min-w-0 space-y-2">
+          <Input value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={panel ? "Or paste an image URL" : "https://... or upload"} />
           <div className="flex flex-wrap gap-2">
             <input ref={fileRef} type="file" accept="image/*" className="hidden"
               onChange={(e) => handleUpload(e.target.files?.[0])} />
-            <Button type="button" variant="outline" size="sm" disabled={uploading}
-              onClick={() => fileRef.current?.click()}>
-              <Upload className="w-3.5 h-3.5 mr-1.5" />
-              {uploading ? "Uploading..." : "Upload image"}
-            </Button>
+            {!panel && (
+              <Button type="button" variant="outline" size="sm" disabled={uploading}
+                onClick={() => fileRef.current?.click()}>
+                <Upload className="w-3.5 h-3.5 mr-1.5" />
+                {uploading ? "Uploading..." : "Upload image"}
+              </Button>
+            )}
             <Button type="button" variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>
               <ImageIcon className="w-3.5 h-3.5 mr-1.5" />
               {open ? "Hide library" : "Image library"}
@@ -226,6 +280,7 @@ export default function ImagePicker({ value, onChange, label = "Image" }) {
           )}
         </div>
       )}
+
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { FormField } from "@/components/ui/form-field";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
+import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
 import ImagePicker from "@/components/admin/ImagePicker";
 import { useDiscardGuard } from "@/components/admin/ConfirmDialog";
@@ -273,24 +274,44 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
 
   return (
     <Dialog open={open} onOpenChange={guard(onOpenChange)}>
-      <DialogContent onChange={markDirty}>
+      <DialogContent
+        size="xl"
+        onChange={markDirty}
+        // Fixed height on wide screens so each column can scroll on its own.
+        className="lg:h-[calc(100dvh-4rem)]"
+        scrollClassName="lg:flex lg:flex-col lg:overflow-hidden"
+      >
         <DialogForm onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
           <DialogHeader>
             <DialogTitle>{isEdit ? t.admin.edit : t.admin.new}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-4">
+          {/* Wide screens: the form scrolls on the left while the image panel
+              stays in view on the right. Narrow screens: one scrolling column,
+              image first. */}
+          <div className="grid gap-4 lg:flex-1 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+          <aside className="order-first lg:order-last min-w-0 lg:overflow-y-auto lg:overscroll-contain">
+            <Section title={t.admin.fields.imageUrl}>
+              <ImagePicker
+                value={form.image_url}
+                onChange={(v) => set("image_url", v)}
+                label={t.admin.fields.imageUrl}
+                layout="panel"
+              />
+            </Section>
             {live && (
-              <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">{L.lockedWhileLive}</p>
+              <p className="mt-4 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{L.lockedWhileLive}</span>
+              </p>
             )}
+          </aside>
+          <div className="grid gap-4 content-start min-w-0 lg:overflow-y-auto lg:overscroll-contain lg:pe-2">
             <Section title={t.admin.fields.sectionBasics || "Basics"}>
             <Field label={t.admin.fields.title}>
               <Input value={form.title} onChange={(e) => set("title", e.target.value)} />
             </Field>
             <Field label={t.admin.fields.description}>
               <Textarea value={form.description} onChange={(e) => set("description", e.target.value)} rows={3} />
-            </Field>
-            <Field label={t.admin.fields.imageUrl}>
-              <ImagePicker value={form.image_url} onChange={(v) => set("image_url", v)} label={t.admin.fields.imageUrl} />
             </Field>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t.admin.fields.category}>
@@ -307,7 +328,38 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
               </Field>
             </div>
             </Section>
-  
+
+            <Section title={t.admin.fields.sectionSchedule || "Money, participants & timing"}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <fieldset disabled={live} className="contents">
+              <Field label={t.admin.fields.entryFee}><Input type="number" min="0" step="0.01" value={form.entry_fee} onChange={(e) => set("entry_fee", e.target.value)} /></Field>
+              <Field label={t.admin.fields.minParticipants || "Participants needed to close (minimum)"}>
+                <Input type="number" min="1" value={form.max_subscribers} onChange={(e) => set("max_subscribers", e.target.value)} />
+                <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.minParticipantsHint || "There is no maximum. Extra participants can always join; the round only closes once this many have joined and the timer has run out."}</p>
+              </Field>
+              </fieldset>
+              <Field label={t.admin.fields.costPrice || "Product cost (what you pay)"}>
+                <Input type="number" min="0" step="0.01" value={form.cost_price} onChange={(e) => set("cost_price", e.target.value)} />
+                <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.costPriceHint || "Used to calculate profit for this auction in the Revenue section."}</p>
+              </Field>
+              <Field label={t.admin.fields.otherCost || "Other costs (shipping, fees...)"}>
+                <Input type="number" min="0" step="0.01" value={form.other_cost} onChange={(e) => set("other_cost", e.target.value)} />
+              </Field>
+              <fieldset disabled={live} className="contents">
+              <Field label={t.admin.fields.startPrice}><Input type="number" min="0" step="0.01" value={form.start_price} onChange={(e) => set("start_price", e.target.value)} /></Field>
+              <Field label={t.admin.fields.bidIncrement}><Input type="number" min="0.01" step="0.01" value={form.bid_increment} onChange={(e) => set("bid_increment", e.target.value)} /></Field>
+              <Field label={t.admin.fields.durationMinutes}><Input type="number" min="0.25" step="any" value={form.duration_hours} onChange={(e) => set("duration_hours", e.target.value)} /></Field>
+              </fieldset>
+              <Field label={t.admin.fields.scheduledStart}><Input type="datetime-local" value={form.scheduled_start_time} onChange={(e) => set("scheduled_start_time", e.target.value)} /></Field>
+              <Field label={t.admin.fields.status}>
+                <SelectField value={form.status} onChange={(e) => set("status", e.target.value)} className={inputCls} disabled={statusOptions.length < 2}>
+                  {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </SelectField>
+                <p className="mt-1 text-xs text-muted-foreground">{L.statusHint}</p>
+              </Field>
+            </div>
+            </Section>
+
             <Section title={t.admin.fields.sectionMode || "Auction type & numbers"}>
             <fieldset disabled={live} className="contents">
             <Field label={t.admin.fields.mode || "Auction type"}>
@@ -475,38 +527,8 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                 ))}
               </div>
             </Section>
-  
-            <Section title={t.admin.fields.sectionSchedule || "Money, participants & timing"}>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <fieldset disabled={live} className="contents">
-              <Field label={t.admin.fields.entryFee}><Input type="number" min="0" step="0.01" value={form.entry_fee} onChange={(e) => set("entry_fee", e.target.value)} /></Field>
-              <Field label={t.admin.fields.minParticipants || "Participants needed to close (minimum)"}>
-                <Input type="number" min="1" value={form.max_subscribers} onChange={(e) => set("max_subscribers", e.target.value)} />
-                <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.minParticipantsHint || "There is no maximum. Extra participants can always join; the round only closes once this many have joined and the timer has run out."}</p>
-              </Field>
-              </fieldset>
-              <Field label={t.admin.fields.costPrice || "Product cost (what you pay)"}>
-                <Input type="number" min="0" step="0.01" value={form.cost_price} onChange={(e) => set("cost_price", e.target.value)} />
-                <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.costPriceHint || "Used to calculate profit for this auction in the Revenue section."}</p>
-              </Field>
-              <Field label={t.admin.fields.otherCost || "Other costs (shipping, fees...)"}>
-                <Input type="number" min="0" step="0.01" value={form.other_cost} onChange={(e) => set("other_cost", e.target.value)} />
-              </Field>
-              <fieldset disabled={live} className="contents">
-              <Field label={t.admin.fields.startPrice}><Input type="number" min="0" step="0.01" value={form.start_price} onChange={(e) => set("start_price", e.target.value)} /></Field>
-              <Field label={t.admin.fields.bidIncrement}><Input type="number" min="0.01" step="0.01" value={form.bid_increment} onChange={(e) => set("bid_increment", e.target.value)} /></Field>
-              <Field label={t.admin.fields.durationMinutes}><Input type="number" min="0.25" step="any" value={form.duration_hours} onChange={(e) => set("duration_hours", e.target.value)} /></Field>
-              </fieldset>
-              <Field label={t.admin.fields.scheduledStart}><Input type="datetime-local" value={form.scheduled_start_time} onChange={(e) => set("scheduled_start_time", e.target.value)} /></Field>
-              <Field label={t.admin.fields.status}>
-                <SelectField value={form.status} onChange={(e) => set("status", e.target.value)} className={inputCls} disabled={statusOptions.length < 2}>
-                  {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </SelectField>
-                <p className="mt-1 text-xs text-muted-foreground">{L.statusHint}</p>
-              </Field>
-            </div>
-            </Section>
             {isEdit && <AuctionHistory auctionId={auction.id} />}
+          </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => guard(onOpenChange)(false)}>{t.admin.cancel}</Button>

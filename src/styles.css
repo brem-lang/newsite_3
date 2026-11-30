@@ -701,6 +701,28 @@ html {
 /* ------------------------------------------------------------------ */
 .admin-table-scroll {
   overflow-x: auto;
+  /* Native scrollbars are hidden site-wide and <OverlayScrollbar /> only
+     draws a vertical one, so a wide table would scroll sideways with no bar
+     to grab. Admin tables get a thin native horizontal bar back (it only
+     shows when the table is wider than its card). Firefox can't show one
+     axis alone, so it gets thin bars on both. */
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
+}
+.admin-table-scroll::-webkit-scrollbar {
+  display: block;
+  width: 0;
+  height: 8px;
+}
+.admin-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-table-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: hsl(var(--muted-foreground) / 0.45);
+}
+.admin-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.75);
 }
 .admin-table-scroll table {
   font-size: 0.875rem;

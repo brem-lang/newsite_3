@@ -198,9 +198,11 @@ export default function AdminParticipants() {
       {total === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">{st.empty}</div>
       ) : (
-        <div className={cn("admin-table-card rounded-2xl border border-border bg-card overflow-hidden", usersQuery.isPlaceholderData && "opacity-60")}>
-          <div className="admin-table-scroll">
-            <table className="w-full text-sm">
+        <div className={cn("admin-table-card min-w-0 max-w-full rounded-2xl border border-border bg-card overflow-hidden", usersQuery.isPlaceholderData && "opacity-60")}>
+          {/* Ten columns don't fit narrow screens: the table keeps a minimum
+              width and scrolls sideways inside the card instead of squashing. */}
+          <div className="admin-table-scroll overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[1100px] text-sm [&_th]:whitespace-nowrap">
               <thead className="bg-secondary/50 text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 w-10">
@@ -225,7 +227,7 @@ export default function AdminParticipants() {
                       <td className="px-4 py-3">
                         <Checkbox checked={picked.has(u.id)} onCheckedChange={() => toggleOne(u.id)} aria-label={u.email || u.id} />
                       </td>
-                      <td className="px-4 py-3 font-medium">{u.full_name || u.email?.split("@")[0] || "—"}</td>
+                      <td className="px-4 py-3 font-medium whitespace-nowrap">{u.full_name || u.email?.split("@")[0] || "—"}</td>
 
                       <td className="px-4 py-3 text-muted-foreground truncate max-w-[180px]">{u.email || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.phone || "—"}</td>
@@ -233,7 +235,7 @@ export default function AdminParticipants() {
                       <td className="px-4 py-3 text-muted-foreground font-mono text-xs whitespace-nowrap">{u.ip || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.created_date ? new Date(u.created_date).toLocaleDateString("en-GB") : "—"}</td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
                           <span className={cn("inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full", statusStyle[v])}>{vSt[v]}</span>
                           {u.paused && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/15 text-destructive">

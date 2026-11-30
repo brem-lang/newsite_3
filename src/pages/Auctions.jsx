@@ -13,6 +13,7 @@ import FeaturedAuctionHero from "@/components/auctions/FeaturedAuctionHero";
 import MobileAuctionsHub from "@/components/auctions/MobileAuctionsHub";
 import { useIsMobileView } from "@/lib/useIsMobileView";
 import { useAuctionTaxonomy } from "@/lib/queries/config";
+import { compareFeatured } from "@/lib/homeShowcase";
 
 const route = getRouteApi("/_app/auctions");
 const EMPTY = [];
@@ -96,8 +97,13 @@ export default function Auctions() {
     [auctions, category, brand],
   );
 
+  // Hero: the admin's top highlighted auction that is still running, else the first live/open one.
   const featured = useMemo(() => {
-    return scoped.find((a) => effectiveStatus(a) === "live")
+    const starred = scoped
+      .filter((a) => a.featured && ["live", "open"].includes(effectiveStatus(a)))
+      .sort(compareFeatured);
+    return starred[0]
+      || scoped.find((a) => effectiveStatus(a) === "live")
       || scoped.find((a) => effectiveStatus(a) === "open")
       || null;
   }, [scoped]);
@@ -147,7 +153,10 @@ export default function Auctions() {
       if (sort === "priceLow") return (a.current_price || 0) - (b.current_price || 0);
       if (sort === "priceHigh") return (b.current_price || 0) - (a.current_price || 0);
       if (sort === "bids") return (bidsByAuction.total[b.id] || 0) - (bidsByAuction.total[a.id] || 0);
-      return new Date(b.created_date) - new Date(a.created_date);
+      // Default order: the admin's highlighted auctions first, in their set order.
+      // (Ended rounds may still carry an old star; they don't jump the queue.)
+      const pick = (x) => (statusRank(x) < 2 ? x : null);
+      return compareFeatured(pick(a), pick(b)) || new Date(b.created_date) - new Date(a.created_date);
     });
     return sorted;
   }, [scoped, tab, sort, q, bidsByAuction]);
