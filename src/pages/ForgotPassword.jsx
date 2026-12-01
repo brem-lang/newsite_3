@@ -39,9 +39,12 @@ export default function ForgotPassword() {
       }
     >
       {sent ? (
-        <p className="text-sm text-foreground text-center">
-          {t.authp.forgotSent}
-        </p>
+        <div className="space-y-3 text-center">
+          <p className="text-sm text-foreground">{t.authp.forgotSent}</p>
+          <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+            {t.authp.checkSpam}
+          </p>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">

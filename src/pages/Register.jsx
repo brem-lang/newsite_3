@@ -178,6 +178,9 @@ export default function Register() {
             </InputOTPGroup>
           </InputOTP>
         </div>
+        <p className="mb-6 rounded-lg border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
+          {t.authp.checkSpam}
+        </p>
         <Button
           className="w-full h-12 gold-button text-base font-bold"
           onClick={handleVerify}

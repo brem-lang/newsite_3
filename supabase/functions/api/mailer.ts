@@ -50,7 +50,7 @@ function bodyToHtml(text: string) {
 
 /** Same look as the auth templates in public/email-templates/. */
 function layout(subject: string, text: string) {
-  const logo = SITE_URL ? `<td style="vertical-align:middle;padding-right:12px;"><img src="${SITE_URL}/icon-192.png" width="36" height="36" alt="" style="display:block;border:0;border-radius:8px;"></td>` : "";
+  const logo = SITE_URL ? `<td style="vertical-align:middle;padding-right:12px;"><img src="${SITE_URL}/favicon.png" width="36" height="36" alt="" style="display:block;border:0;border-radius:8px;"></td>` : "";
   const preview = escapeHtml(text.slice(0, 140));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><title>${escapeHtml(subject)}</title></head>
