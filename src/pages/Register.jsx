@@ -14,6 +14,8 @@ import { countryList, countryName, detectCountryFromIp, dialCode, dialCodeList }
 import SelectField from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
 
+const RESEND_COOLDOWN = 60;
+
 export default function Register() {
   const { t, lang } = useI18n();
   const [firstName, setFirstName] = useState("");
@@ -29,6 +31,16 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [showOtp, setShowOtp] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  // Seconds until "Resend" is allowed again. Supabase refuses a new email
+  // within 60s of the last one, so the button waits the same amount.
+  const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const id = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
 
   const countries = useMemo(() => countryList(lang), [lang]);
   const dials = useMemo(() => dialCodeList(lang), [lang]);
@@ -89,6 +101,7 @@ export default function Register() {
         return;
       }
       setShowOtp(true);
+      setResendIn(RESEND_COOLDOWN);
 
     } catch (err) {
       setError(err.message || t.authp.registerFailed);
@@ -115,15 +128,23 @@ export default function Register() {
   };
 
   const handleResend = async () => {
+    if (resendIn > 0 || resending) return;
     setError("");
+    setResending(true);
     try {
       await base44.auth.resendOtp(email);
+      setResendIn(RESEND_COOLDOWN);
       toast({
         title: t.authp.codeSent,
         description: t.authp.codeSentDesc,
       });
     } catch (err) {
-      setError(err.message || t.authp.resendFailed);
+      // "For security purposes, you can only request this after N seconds."
+      const wait = Number(/after (\d+) seconds?/i.exec(err?.message || "")?.[1]);
+      if (wait > 0) setResendIn(wait);
+      else setError(err.message || t.authp.resendFailed);
+    } finally {
+      setResending(false);
     }
   };
 
@@ -173,8 +194,14 @@ export default function Register() {
         </Button>
         <p className="text-center text-sm text-muted-foreground mt-4">
           {t.authp.noCode}{" "}
-          <Button variant="link" size="sm" onClick={handleResend} className="h-auto p-0 align-baseline">
-            {t.authp.resend}
+          <Button
+            variant="link"
+            size="sm"
+            onClick={handleResend}
+            disabled={resendIn > 0 || resending}
+            className="h-auto p-0 align-baseline tabular-nums"
+          >
+            {resendIn > 0 ? t.authp.resendIn.replace("{s}", resendIn) : t.authp.resend}
           </Button>
         </p>
       </AuthLayout>

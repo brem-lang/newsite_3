@@ -459,6 +459,7 @@ const translations = {
       invalidCode: "Invalid verification code",
       noCode: "Didn't receive the code?",
       resend: "Resend",
+      resendIn: "Resend in {s}s",
       codeSent: "Code sent",
       codeSentDesc: "Check your email for the new code.",
       resendFailed: "Failed to resend code",
