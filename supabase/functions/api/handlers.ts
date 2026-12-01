@@ -6,6 +6,7 @@
 import { supabaseAdmin } from "./client.ts";
 import { createTestAuction, reconcileAuctionPayments, testModeStatus, stopTestAuctions, deleteTestData } from "./testmode.ts";
 import { getParticipantFile } from "./participantfile.ts";
+import { sendMail, type MailResult } from "./mailer.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
@@ -110,10 +111,18 @@ async function notify(values: Row) {
   }
 }
 
-async function emailUser(to: string | null | undefined, subject: string, body: string) {
-  if (!to) return;
-  // Email delivery is logged as an email-channel notification record.
-  await notify({ recipient: to, title: subject, body, channel: "email", status: "sent" });
+/**
+ * Sends an email through the cPanel SMTP mailbox (mailer.ts) and logs it as an
+ * email-channel notification with the real outcome: "sent", "failed", or
+ * "pending" when SMTP isn't configured yet. Never throws.
+ */
+async function emailUser(to: string | null | undefined, subject: string, body: string): Promise<MailResult | null> {
+  if (!to) return null;
+  const res = await sendMail(to, subject, body);
+  const status = res.ok ? "sent" : res.error === "smtp_not_configured" ? "pending" : "failed";
+  await notify({ recipient: to, title: subject, body, channel: "email", status, read: true });
+  if (!res.ok && status === "failed") console.error(`email to ${to} failed: ${res.error}`);
+  return res;
 }
 
 /* ---------------------------- bid observability ------------------------- */
@@ -1667,7 +1676,11 @@ async function inviteUser(actor: Row, body: Payload) {
 }
 
 async function sendEmail(_actor: Row, body: Payload) {
-  await emailUser(body["to"], body["subject"] || "", body["body"] || "");
+  if (!body["to"]) return fail("Missing recipient");
+  const res = await emailUser(body["to"], body["subject"] || "", body["body"] || "");
+  if (res && !res.ok) {
+    return fail(res.error === "smtp_not_configured" ? "Email sending isn't set up yet (SMTP not configured)" : "Email could not be sent", 502);
+  }
   return ok();
 }
 

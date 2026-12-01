@@ -26,3 +26,84 @@ Deploy it by copying the folder to the instance:
 `pg_cron` calls it every minute (`auctionTick`) to start, end and settle
 auctions; see `migrations/20261114010000_server_actions_setup.sql`.
 Apache also proxies `/functions/v1/` and `/realtime/v1/` (WebSocket).
+
+## Email (cPanel SMTP)
+
+All email goes out through the cPanel mailbox `no-reply@bidkita.ph`:
+
+- **Auth emails** (sign-up OTP, password reset, invites, email change) are sent
+  by GoTrue using the templates in `public/email-templates/` (served by the site).
+- **App emails** (winner, payment, refund, verification, delivery, admin
+  messages) are sent by the `api` function through `functions/api/mailer.ts`.
+  Without `SMTP_HOST` they are only logged (`notifications.status = 'pending'`).
+
+### 1. cPanel / WHM (once)
+
+- cPanel → Email Accounts → create `no-reply@bidkita.ph`.
+- cPanel → Email Deliverability → SPF and DKIM must be "Valid" (Repair if not).
+- DNS: TXT `_dmarc.bidkita.ph` = `v=DMARC1; p=none; rua=mailto:admin@bidkita.ph`.
+- WHM → Tweak Settings → "Max hourly emails per domain": raise to e.g. 500
+  (admin broadcasts send one email per member).
+- WHM → SMTP Restrictions: keep enabled; it doesn't affect authenticated SMTP
+  on 465/587. If a firewall (CSF) is used, allow the docker bridge
+  (172.16.0.0/12) to reach ports 465/587.
+
+### 2. `/opt/mazady-supabase/docker/.env`
+
+    SITE_URL=https://bidkita.ph
+    ENABLE_EMAIL_SIGNUP=true
+    ENABLE_EMAIL_AUTOCONFIRM=false
+    SMTP_HOST=mail.bidkita.ph          # not localhost: that is the container itself
+    SMTP_PORT=465
+    SMTP_USER=no-reply@bidkita.ph
+    SMTP_PASS=<mailbox password>
+    SMTP_ADMIN_EMAIL=no-reply@bidkita.ph
+    SMTP_SENDER_NAME=BidKita
+
+### 3. `docker-compose.yml`
+
+Add to the `auth` service `environment:` (the SMTP_* mapping is already there
+in the stock compose file):
+
+    GOTRUE_MAILER_OTP_LENGTH: 6
+    GOTRUE_MAILER_OTP_EXP: 600
+    GOTRUE_RATE_LIMIT_EMAIL_SENT: 100
+    GOTRUE_URI_ALLOW_LIST: https://bidkita.ph/**
+    GOTRUE_MAILER_TEMPLATES_CONFIRMATION: https://bidkita.ph/email-templates/confirmation.html
+    GOTRUE_MAILER_TEMPLATES_RECOVERY: https://bidkita.ph/email-templates/recovery.html
+    GOTRUE_MAILER_TEMPLATES_INVITE: https://bidkita.ph/email-templates/invite.html
+    GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: https://bidkita.ph/email-templates/magic_link.html
+    GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: https://bidkita.ph/email-templates/email_change.html
+    GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: https://bidkita.ph/email-templates/reauthentication.html
+    GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Your BidKita verification code"
+    GOTRUE_MAILER_SUBJECTS_RECOVERY: "Reset your BidKita password"
+    GOTRUE_MAILER_SUBJECTS_INVITE: "You've been invited to BidKita"
+    GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "Your BidKita sign-in code"
+    GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirm your new BidKita email"
+    GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "Your BidKita confirmation code"
+
+Add to the `functions` service `environment:`:
+
+    SITE_URL: ${SITE_URL}
+    SMTP_HOST: ${SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT}
+    SMTP_USER: ${SMTP_USER}
+    SMTP_PASS: ${SMTP_PASS}
+    SMTP_FROM: ${SMTP_ADMIN_EMAIL}
+    SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
+
+### 4. Apply and test
+
+Deploy the front end first (so the templates are online), then the function
+folder, then:
+
+    cd /opt/mazady-supabase/docker && docker compose up -d auth functions
+    docker compose exec auth wget -qO- https://bidkita.ph/email-templates/confirmation.html | head -3
+    docker compose logs -f auth functions     # while registering a test account
+
+If the template fetch fails, GoTrue silently falls back to its default email,
+which has **no OTP code**. GoTrue caches templates for a few minutes, so
+template edits take a moment to show. A TLS/certificate error means
+`SMTP_HOST` doesn't match the mail certificate: use the name AutoSSL covers
+(`mail.bidkita.ph`) or the server hostname. Check spam scoring at
+mail-tester.com (aim for 9+/10).
