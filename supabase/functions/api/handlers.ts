@@ -571,7 +571,7 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
 
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
     const text =
-      `You won "${a["title"]}" with a winning bid of ${winningAmount}.` +
+      `You won "${a["title"]}" with a winning bid of ₱${Number(winningAmount || 0).toFixed(2)}.` +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: winnerId,
@@ -2049,7 +2049,7 @@ async function voidWin(actor: Row, body: Payload) {
       winner?.["full_name"] || (winner?.["email"] ? String(winner["email"]).split("@")[0] : "Winner");
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
     const text =
-      `You won "${a["title"]}" with ${runnerUp.amount}.` +
+      `You won "${a["title"]}" with ₱${Number(runnerUp.amount || 0).toFixed(2)}.` +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: runnerUp.userId,

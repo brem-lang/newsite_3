@@ -352,7 +352,7 @@ function AuctionsTab({ rollups, d, currency }) {
                   <KV label={d.bidsUsed} value={`${r.totalBids}/${r.quota}`} />
                   <KV label={d.burned} value={r.burnedCount} />
                   <KV label={d.paid} value={`${currency}${money(r.entryFeePaid + r.bidFeesPaid + r.creditsPaid + r.winnerCharged)}`} />
-                  <KV label={r.auction.mode === "closest" ? d.gap : d.best} value={r.auction.mode === "closest" ? (r.gap != null ? money(r.gap) : "—") : (r.bestAmount != null ? money(r.bestAmount) : "—")} />
+                  <KV label={r.auction.mode === "closest" ? d.gap : d.best} value={r.auction.mode === "closest" ? (r.gap != null ? `${currency}${money(r.gap)}` : "—") : (r.bestAmount != null ? `${currency}${money(r.bestAmount)}` : "—")} />
                 </div>
               </button>
 

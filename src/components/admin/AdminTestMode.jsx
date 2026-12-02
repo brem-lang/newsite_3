@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { CURRENCY_SYMBOL } from "@/lib/currency";
 
 const DEFAULTS = {
   title: "TEST · closest price",
@@ -358,7 +359,7 @@ export default function AdminTestMode() {
               ].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-border p-3">
                   <p className="text-xs text-muted-foreground">{label}</p>
-                  <p className="text-lg font-bold tabular-nums">{Number(value || 0).toFixed(2)}</p>
+                  <p className="text-lg font-bold tabular-nums">{CURRENCY_SYMBOL}{Number(value || 0).toFixed(2)}</p>
                 </div>
               ))}
             </div>
@@ -380,8 +381,8 @@ export default function AdminTestMode() {
                     <tr key={i} className="border-t border-border">
                       <td className="p-2">{CATEGORY_LABEL[l.category] || l.category}</td>
                       <td className="p-2 font-mono text-xs">…{String(l.user_id || "—").slice(-6)}</td>
-                      <td className="p-2 text-end tabular-nums">{Number(l.expected_amount || 0).toFixed(2)}</td>
-                      <td className="p-2 text-end tabular-nums">{Number(l.actual_amount || 0).toFixed(2)}</td>
+                      <td className="p-2 text-end tabular-nums">{CURRENCY_SYMBOL}{Number(l.expected_amount || 0).toFixed(2)}</td>
+                      <td className="p-2 text-end tabular-nums">{CURRENCY_SYMBOL}{Number(l.actual_amount || 0).toFixed(2)}</td>
                       <td className="p-2 text-end tabular-nums">{l.actual_count}/{l.expected_count}</td>
                       <td className="p-2">
                         <span className={cn("text-xs px-2 py-0.5 rounded-full border", STATUS_STYLE[l.status])}>{l.status}</span>
@@ -405,7 +406,7 @@ export default function AdminTestMode() {
                         <td className="p-1.5">{new Date(t.created_date).toLocaleString("en-GB")}</td>
                         <td className="p-1.5">{t.type}</td>
                         <td className="p-1.5 font-mono">…{String(t.user_id || "").slice(-6)}</td>
-                        <td className="p-1.5 text-end tabular-nums">{Number(t.amount).toFixed(2)}</td>
+                        <td className="p-1.5 text-end tabular-nums">{CURRENCY_SYMBOL}{Number(t.amount).toFixed(2)}</td>
                         <td className="p-1.5">{t.status}</td>
                         <td className="p-1.5 text-muted-foreground">{t.description}</td>
                       </tr>
