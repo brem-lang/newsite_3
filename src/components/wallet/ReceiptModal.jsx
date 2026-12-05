@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
-import { formatPhp, formatRate } from "@/lib/topup";
+import { formatIn, formatRate } from "@/lib/topup";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -27,14 +27,15 @@ export default function ReceiptModal({ transaction, open, onOpenChange }) {
   const statusLabel = { pending: t.wallet.pending, confirmed: t.wallet.confirmed, failed: t.wallet.failed }[transaction.status] || transaction.status;
 
   // One list feeds both the dialog and the printout, so they always match.
-  const isPhp = transaction.paid_currency === "PHP";
+  const paidCur = transaction.paid_currency;
+  const isFx = !!paidCur && paidCur !== "USD";
   const rows = [
     { label: t.receipt.type, value: labels[transaction.type] || transaction.type },
-    ...(isPhp
+    ...(isFx
       ? [
-          { label: t.receipt.phpPaid, value: formatPhp(transaction.paid_amount) },
-          ...(Number(transaction.fee_amount) > 0 ? [{ label: t.receipt.fee, value: `− ${formatPhp(transaction.fee_amount)}` }] : []),
-          { label: t.receipt.rate, value: formatRate(transaction.fx_rate) },
+          { label: t.receipt.paid.replace("{currency}", paidCur), value: formatIn(transaction.paid_amount, paidCur) },
+          ...(Number(transaction.fee_amount) > 0 ? [{ label: t.receipt.fee, value: `− ${formatIn(transaction.fee_amount, paidCur)}` }] : []),
+          { label: t.receipt.rate, value: formatRate(transaction.fx_rate, paidCur) },
           { label: t.receipt.credited, value: `${sign}${symbol}${amount.toFixed(2)}`, strong: true },
         ]
       : [{ label: t.receipt.amount, value: `${sign}${symbol}${amount.toFixed(2)}`, strong: true }]),

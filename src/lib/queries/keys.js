@@ -73,6 +73,7 @@ export const configKeys = {
   categories: () => ["config", "categories"],
   brands: () => ["config", "brands"],
   paymentMethods: () => ["config", "paymentMethods"],
+  topupRates: () => ["config", "topupRates"],
   publishedTheme: () => ["config", "theme", "published"],
   themeEditor: () => ["config", "theme", "editor"],
 };

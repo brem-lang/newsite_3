@@ -48,6 +48,7 @@ const TABLES: Record<string, string> = {
   SupportTicket: "support_tickets",
   Template: "templates",
   Theme: "themes",
+  TopupRate: "topup_rates",
   TopupRateHistory: "topup_rate_history",
   User: "profiles",
   WalletTransaction: "wallet_transactions",

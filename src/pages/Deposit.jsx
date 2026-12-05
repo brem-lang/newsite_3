@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency } from "@/lib/currency";
 import {
-  PHP_SYMBOL, PHP_QUICK_AMOUNTS, formatPhp, formatRate, quoteTopup, useTopupConfig,
+  formatIn, formatRate, currencySymbol, quoteTopup, quickAmounts, useTopupRates, methodsFor,
   topupProblem, topupErrorText, newRequestId,
 } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
@@ -20,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const QUICK = PHP_QUICK_AMOUNTS;
 const NO_METHODS = [];
 
 function methodIcon(type) {
@@ -37,35 +36,49 @@ function methodIcon(type) {
 export default function Deposit() {
   const { t } = useI18n();
   const { symbol } = useCurrency();
-  const cfg = useTopupConfig();
+  const rates = useTopupRates();
   const { user } = useAuth();
   const { balance, refresh } = useWallet(user?.id);
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
-  // What the member pays, in PHP. The wallet is credited in USD.
-  const [amount, setAmount] = useState(1000);
+  const [pickedCurrency, setPickedCurrency] = useState(null);
+  // What the member pays, in the chosen currency (null = that currency's default).
+  // The wallet is credited in USD.
+  const [amountRaw, setAmount] = useState(null);
   // One id per deposit: retries / double clicks reuse it, "another deposit" gets a new one.
   const [requestId, setRequestId] = useState(newRequestId);
   // Cached for the session and shared with the wallet page.
   const { data: methods = NO_METHODS, isPending: methodsLoading } = usePaymentMethods();
+  // Currencies members can use right now: enabled, rate set, at least one method.
+  const currencies = useMemo(
+    () => rates.usable.filter((r) => methodsFor(methods, r.currency).length > 0),
+    [rates.usable, methods]
+  );
+  const rate = currencies.find((r) => r.currency === pickedCurrency) || currencies[0] || null;
+  const currency = rate?.currency || null;
+  const quick = quickAmounts(rate);
+  const amount = amountRaw ?? quick[1] ?? quick[0] ?? "";
+  const visibleMethods = useMemo(() => methodsFor(methods, currency), [methods, currency]);
   const [picked, setSelected] = useState(null);
-  const selected = picked ?? methods[0]?.id ?? null;
+  const selected = visibleMethods.some((m) => m.id === picked) ? picked : visibleMethods[0]?.id ?? null;
+  const pickCurrency = (c) => { setPickedCurrency(c); setAmount(null); };
+  const methodsReady = !methodsLoading && !rates.loading;
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState(null); // { status, amount (USD), paid_amount (PHP), reference_code }
+  const [result, setResult] = useState(null); // { status, amount (USD), paid_amount, paid_currency, reference_code }
 
 
   const selectedMethod = useMemo(
-    () => methods.find((m) => m.id === selected) || null,
-    [methods, selected]
+    () => visibleMethods.find((m) => m.id === selected) || null,
+    [visibleMethods, selected]
   );
   const needsRef =
     selectedMethod && ["manual", "transfer", "cod"].includes(selectedMethod.type);
   const isLive = selectedMethod?.type === "live_gateway";
   const numericAmount = Number(amount) || 0;
-  const quote = quoteTopup(numericAmount, cfg.rate, cfg.fee);
-  const problem = cfg.loading ? null : topupProblem(numericAmount, cfg, t);
+  const quote = quoteTopup(numericAmount, rate?.rate, rate?.fee);
+  const problem = rates.loading ? null : topupProblem(numericAmount, rate, t);
   const Back = ArrowLeft;
 
   const submit = async () => {
@@ -76,8 +89,9 @@ export default function Deposit() {
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
-        php_amount: numericAmount,
-        expected_rate: cfg.rate,
+        paid_amount: numericAmount,
+        currency,
+        expected_rate: rate?.rate,
         request_id: requestId,
         payment_method_id: selected,
         reference,
@@ -95,6 +109,7 @@ export default function Deposit() {
         status: data.status || "pending",
         amount: Number(data.amount ?? quote.usd),
         paid_amount: Number(data.paid_amount ?? numericAmount),
+        paid_currency: data.paid_currency || currency,
         reference_code: data.reference_code || "",
       });
       setStep(4);
@@ -132,7 +147,7 @@ export default function Deposit() {
             {symbol}{Number(result.amount).toFixed(2)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            {formatPhp(result.paid_amount)} · {selectedMethod?.name}
+            {formatIn(result.paid_amount, result.paid_currency)} · {selectedMethod?.name}
           </p>
           {result.reference_code ? (
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -199,14 +214,41 @@ export default function Deposit() {
       {/* step 1 — amount */}
       {step === 1 && (
         <div className="space-y-5">
+          {methodsReady && !rate ? (
+            <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              {t.topup.rateNotSet}
+            </div>
+          ) : null}
+          {rate ? (
            <div className="native-panel rounded-xl p-5">
-            <p className="text-sm font-semibold">{t.topup.amountLabel}</p>
+            {currencies.length > 1 ? (
+              <div className="mb-4">
+                <p className="text-sm font-semibold">{t.topup.payIn}</p>
+                <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={t.topup.payIn}>
+                  {currencies.map((r) => (
+                    <Button
+                      key={r.currency}
+                      type="button"
+                      role="radio"
+                      aria-checked={r.currency === currency}
+                      variant={r.currency === currency ? "gold" : "outline"}
+                      onClick={() => pickCurrency(r.currency)}
+                      className="tap-44 px-3 text-sm"
+                    >
+                      {currencySymbol(r.currency)} {r.currency}
+                      {r.name ? <span className="ms-1 hidden text-xs font-normal opacity-70 sm:inline">{r.name}</span> : null}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <p className="text-sm font-semibold">{t.topup.amountLabel.replace("{currency}", currency)}</p>
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-secondary/50 px-4 py-3">
-              <span className="font-display text-2xl font-extrabold text-muted-foreground">{PHP_SYMBOL}</span>
+              <span className="font-display text-2xl font-extrabold text-muted-foreground">{currencySymbol(currency)}</span>
               <Input
                 type="number"
-                min={cfg.min || 1}
-                max={cfg.max || undefined}
+                min={rate.min || 1}
+                max={rate.max || undefined}
                 step="0.01"
                 inputMode="decimal"
                 value={amount}
@@ -215,7 +257,7 @@ export default function Deposit() {
               />
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2">
-              {QUICK.map((v) => (
+              {quick.map((v) => (
                 <Button
                   key={v}
                   type="button"
@@ -225,16 +267,17 @@ export default function Deposit() {
                     "tap-44 px-2 text-sm tabular-nums"
                   )}
                 >
-                  {PHP_SYMBOL}{v.toLocaleString("en-US")}
+                  {currencySymbol(currency)}{v.toLocaleString("en-US")}
                 </Button>
               ))}
             </div>
-            <TopupQuote php={numericAmount} cfg={cfg} className="mt-4" />
-            {problem && cfg.rate ? <p className="mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
+            <TopupQuote amount={numericAmount} rate={rate} className="mt-4" />
+            {problem ? <p className="mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
           </div>
+          ) : null}
           <Button
             className="h-13 w-full rounded-2xl py-4 text-base font-bold"
-            disabled={cfg.loading || !!problem}
+            disabled={!rate || !!problem}
             onClick={() => setStep(2)}
           >
             {t.deposit.continue}
@@ -246,13 +289,13 @@ export default function Deposit() {
       {step === 2 && (
         <div className="space-y-5">
           {/* The route loader waits for the methods; never "none" while pending. */}
-          {methodsLoading ? null : methods.length === 0 ? (
+          {methodsLoading ? null : visibleMethods.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
               {t.wallet.noMethods}
             </div>
           ) : (
             <div className="space-y-2">
-              {methods.map((m) => {
+              {visibleMethods.map((m) => {
                 const Icon = methodIcon(m.type);
                 const active = selected === m.id;
                 return (
@@ -324,9 +367,9 @@ export default function Deposit() {
            <div className="native-panel rounded-xl p-5">
             <p className="text-sm font-semibold">{t.deposit.reviewTitle}</p>
             <div className="mt-4 space-y-3 text-sm">
-              <Row label={t.topup.youPay} value={formatPhp(quote.php)} strong />
-              {quote.fee > 0 ? <Row label={t.topup.fee} value={`− ${formatPhp(quote.fee)}`} /> : null}
-              <Row label={t.topup.rate} value={formatRate(quote.rate)} />
+              <Row label={t.topup.youPay} value={formatIn(quote.paid, currency)} strong />
+              {quote.fee > 0 ? <Row label={t.topup.fee} value={`− ${formatIn(quote.fee, currency)}`} /> : null}
+              <Row label={t.topup.rate} value={formatRate(quote.rate, currency)} />
               <Row label={t.topup.youGet} value={`${symbol}${quote.usd.toFixed(2)}`} strong />
               <Row label={t.wallet.chooseMethod} value={selectedMethod?.name || "—"} />
               {reference ? <Row label={t.wallet.reference} value={reference} /> : null}
@@ -362,7 +405,7 @@ export default function Deposit() {
             ) : (
               <span className="flex items-center gap-2">
                 <WalletIcon className="h-4 w-4" />
-                {t.deposit.confirmPay} {formatPhp(quote.php)}
+                {t.deposit.confirmPay} {formatIn(quote.paid, currency)}
               </span>
             )}
           </Button>

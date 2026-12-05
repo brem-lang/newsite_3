@@ -1,44 +1,68 @@
--- USD platform currency + PHP wallet top-ups at an admin-set rate.
+-- USD platform currency + wallet top-ups in other currencies at admin-set rates.
 -- Plan: USD-PRICING-PLAN.md (BidKita_USD_Pricing_Enhanced_Developer_Proposal).
 --
 -- Decisions (2026-12-05):
 --   * Existing amounts are NOT converted: every stored number is read as USD
---     from now on (no data rewrite).
---   * One flat PHP fee per top-up, taken from the PHP paid before conversion:
---       USD credit = floor_to_cent((PHP paid - PHP fee) / PHP-per-USD rate)
---   * Rounding: always down to the cent, so a member is never over-credited.
---   * No second approval, no proof-of-payment upload.
+--     from now on (development data; prices are re-entered by hand).
+--   * Several top-up currencies (PHP first). Each has its own rate (units per
+--     $1), flat fee, min and max, all in that currency.
+--   * Each manual payment method belongs to one currency.
+--   * USD credit = floor_to_cent((amount paid - flat fee) / rate).
+--   * No second approval, no proof-of-payment upload, no Stripe.
 
 /* 1. Site currency -------------------------------------------------------------------- */
 alter table public.site_settings alter column active_currency set default 'USD';
 update public.site_settings set active_currency = 'USD' where active_currency is distinct from 'USD';
 
-/* 2. Top-up rate settings (on the global settings row, publicly readable for the preview) */
-alter table public.site_settings
-  add column if not exists topup_rate_php_per_usd numeric(12,4),
-  add column if not exists topup_fee_php numeric(12,2) not null default 0,
-  add column if not exists topup_min_php numeric(12,2) not null default 500,
-  add column if not exists topup_max_php numeric(12,2) not null default 100000,
-  add column if not exists topup_rate_updated_at timestamptz,
-  add column if not exists topup_rate_updated_by uuid;
-
-alter table public.site_settings drop constraint if exists site_settings_topup_rate_chk;
-alter table public.site_settings add constraint site_settings_topup_rate_chk check (
-  (topup_rate_php_per_usd is null or (topup_rate_php_per_usd >= 1 and topup_rate_php_per_usd <= 1000))
-  and topup_fee_php >= 0
-  and topup_min_php > 0
-  and topup_max_php >= topup_min_php
-  and topup_fee_php < topup_min_php
+/* 2. Top-up currencies and their rates ------------------------------------------------- */
+-- Publicly readable (members see the preview); written only by the server
+-- action setTopupRate (service role), which validates and logs every change.
+create table if not exists public.topup_rates (
+  id uuid primary key default gen_random_uuid(),
+  currency text not null unique check (currency ~ '^[A-Z]{3}$' and currency <> 'USD'),
+  name text not null default '',
+  rate_per_usd numeric(18,6) check (rate_per_usd is null or (rate_per_usd > 0 and rate_per_usd <= 1000000)),
+  fee numeric(14,2) not null default 0 check (fee >= 0),
+  min_amount numeric(14,2) not null check (min_amount > 0),
+  max_amount numeric(14,2) not null,
+  enabled boolean not null default false,
+  sort_order integer not null default 0,
+  updated_by uuid,
+  created_date timestamptz not null default now(),
+  updated_date timestamptz not null default now(),
+  constraint topup_rates_limits_chk check (max_amount >= min_amount and fee < min_amount),
+  constraint topup_rates_enabled_needs_rate check (not enabled or rate_per_usd is not null)
 );
+alter table public.topup_rates enable row level security;
+revoke all on public.topup_rates from anon, authenticated;
+grant select on public.topup_rates to anon, authenticated;
+grant all on public.topup_rates to service_role;
+drop policy if exists "topup_rates public read" on public.topup_rates;
+create policy "topup_rates public read" on public.topup_rates for select using (true);
 
-/* 3. Append-only history of rate / fee / limit changes -------------------------------- */
+drop trigger if exists touch_topup_rates on public.topup_rates;
+create trigger touch_topup_rates before update on public.topup_rates
+  for each row execute function public.touch_updated_date();
+
+do $$ begin
+  alter publication supabase_realtime add table public.topup_rates;
+exception when duplicate_object then null; end $$;
+
+-- Pesos first. No rate yet: an admin sets it (and enables it) in Admin > Payments.
+insert into public.topup_rates (currency, name, min_amount, max_amount, enabled, sort_order)
+values ('PHP', 'Philippine peso', 500, 100000, false, 10)
+on conflict (currency) do nothing;
+
+/* 3. Append-only history of every rate / fee / limit change ------------------------- */
 create table if not exists public.topup_rate_history (
   id uuid primary key default gen_random_uuid(),
-  rate_php_per_usd numeric(12,4),
-  previous_rate numeric(12,4),
-  fee_php numeric(12,2) not null,
-  min_php numeric(12,2) not null,
-  max_php numeric(12,2) not null,
+  currency text not null,
+  rate_per_usd numeric(18,6),
+  previous_rate numeric(18,6),
+  fee numeric(14,2) not null,
+  min_amount numeric(14,2) not null,
+  max_amount numeric(14,2) not null,
+  enabled boolean not null,
   changed_by uuid,
   changed_by_name text,
   created_date timestamptz not null default now()
@@ -52,46 +76,41 @@ create policy "topup_rate_history admin read" on public.topup_rate_history
   for select to authenticated using (public.has_role(auth.uid(), 'admin'));
 create index if not exists topup_rate_history_created_idx on public.topup_rate_history (created_date desc);
 
--- Rate fields can only change through the server action setTopupRate (service
--- role, no auth.uid()). A staff session editing site_settings directly cannot
--- change them, so every change goes through validation + the audit log.
--- Every change, whoever makes it, lands in topup_rate_history.
-create or replace function public.guard_topup_rate()
+create or replace function public.log_topup_rate_change()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare v_name text;
 begin
-  if (new.topup_rate_php_per_usd, new.topup_fee_php, new.topup_min_php, new.topup_max_php)
-     is not distinct from (old.topup_rate_php_per_usd, old.topup_fee_php, old.topup_min_php, old.topup_max_php) then
-    -- Unchanged: keep the stamp as it was.
-    new.topup_rate_updated_at := old.topup_rate_updated_at;
-    new.topup_rate_updated_by := old.topup_rate_updated_by;
-    return new;
+  if tg_op = 'UPDATE' and (new.rate_per_usd, new.fee, new.min_amount, new.max_amount, new.enabled)
+     is not distinct from (old.rate_per_usd, old.fee, old.min_amount, old.max_amount, old.enabled) then
+    return null;
   end if;
-
-  if auth.uid() is not null then
-    raise exception 'topup_rate_server_only: change the top-up rate from Admin > Payments'
-      using errcode = 'insufficient_privilege';
-  end if;
-
-  new.topup_rate_updated_at := now();
-  select coalesce(p.full_name, p.email) into v_name from public.profiles p where p.id = new.topup_rate_updated_by;
-  insert into public.topup_rate_history (rate_php_per_usd, previous_rate, fee_php, min_php, max_php, changed_by, changed_by_name)
-  values (new.topup_rate_php_per_usd, old.topup_rate_php_per_usd, new.topup_fee_php, new.topup_min_php,
-          new.topup_max_php, new.topup_rate_updated_by, v_name);
-  return new;
+  select coalesce(p.full_name, p.email) into v_name from public.profiles p where p.id = new.updated_by;
+  insert into public.topup_rate_history
+    (currency, rate_per_usd, previous_rate, fee, min_amount, max_amount, enabled, changed_by, changed_by_name)
+  values
+    (new.currency, new.rate_per_usd, case when tg_op = 'UPDATE' then old.rate_per_usd end, new.fee,
+     new.min_amount, new.max_amount, new.enabled, new.updated_by, v_name);
+  return null;
 end; $$;
-revoke all on function public.guard_topup_rate() from public, anon, authenticated;
+revoke all on function public.log_topup_rate_change() from public, anon, authenticated;
 
-drop trigger if exists guard_topup_rate on public.site_settings;
-create trigger guard_topup_rate before update on public.site_settings
-  for each row execute function public.guard_topup_rate();
+drop trigger if exists log_topup_rate_change on public.topup_rates;
+create trigger log_topup_rate_change after insert or update on public.topup_rates
+  for each row execute function public.log_topup_rate_change();
 
-/* 4. Ledger: currency + the PHP side of each top-up ----------------------------------- */
+/* 4. Payment methods belong to a currency --------------------------------------------- */
+-- Manual methods (GCash, bank transfer…) take that currency. A live card
+-- gateway with no currency charges USD directly.
+alter table public.payment_methods
+  add column if not exists currency text references public.topup_rates(currency) on update cascade;
+update public.payment_methods set currency = 'PHP' where currency is null and type <> 'live_gateway';
+
+/* 5. Ledger: currency + the paid side of each top-up ---------------------------------- */
 alter table public.wallet_transactions
   add column if not exists currency text not null default 'USD',
   add column if not exists paid_amount numeric(14,2),
   add column if not exists paid_currency text,
-  add column if not exists fx_rate numeric(12,4),
+  add column if not exists fx_rate numeric(18,6),
   add column if not exists fee_amount numeric(14,2),
   -- Short, human-readable reference for receipts, emails and support.
   add column if not exists reference_code text
@@ -104,7 +123,7 @@ update public.wallet_transactions
 create unique index if not exists wallet_transactions_reference_code_uniq
   on public.wallet_transactions (reference_code);
 
-/* 5. Ledger is append-only ------------------------------------------------------------ */
+/* 6. Ledger is append-only ------------------------------------------------------------ */
 -- Money fields never change once written. A pending row may only move to a
 -- final status (confirmed / failed / cancelled); a final row never changes
 -- status again and is never deleted. Mistakes are corrected with a new
@@ -147,9 +166,9 @@ drop trigger if exists wallet_ledger_append_only on public.wallet_transactions;
 create trigger wallet_ledger_append_only before update or delete on public.wallet_transactions
   for each row execute function public.wallet_ledger_append_only();
 
-/* 6. Capability: who may change the rate ---------------------------------------------- */
+/* 7. Capability: who may change rates ------------------------------------------------- */
 insert into public.admin_capabilities (key, label, category, min_level, sort_order) values
-  ('fx.manage', 'Set the PHP top-up rate and fee', 'finance', 80, 135)
+  ('fx.manage', 'Set top-up currencies and rates', 'finance', 80, 135)
 on conflict (key) do update
   set label = excluded.label, category = excluded.category,
       min_level = excluded.min_level, sort_order = excluded.sort_order;

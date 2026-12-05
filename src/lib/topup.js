@@ -1,87 +1,184 @@
 import { useMemo } from "react";
-import { useSiteSettings, pickGlobalSettings } from "@/lib/queries/config";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { base44 } from "@/api/base44Client";
+import { configKeys } from "@/lib/queries/keys";
+import { useConfigRealtime } from "@/lib/queries/config";
 
-// Members pay in PHP (GCash, bank transfer…); the wallet is credited in USD
-// at the admin-set rate saved on each request.
-export const PHP_SYMBOL = "₱";
-export const PHP_QUICK_AMOUNTS = [500, 1000, 2500, 5000, 10000, 25000];
+// Members pay in another currency (PHP via GCash/bank, …); the wallet is
+// credited in USD at the admin-set rate saved on each request.
 
-export const formatPhp = (n) =>
-  `${PHP_SYMBOL}${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const formatRate = (rate) => `${PHP_SYMBOL}${Number(rate || 0).toFixed(2)} = $1.00`;
+// Rates are stored with 6 decimals (e.g. 58.25 PHP or 0.921500 EUR per $1).
+const RATE_UNITS = 1_000_000;
+
+/** "₱1,234.00", "€12.50", "AED 100.00" - whatever symbol the browser knows. */
+export function formatIn(n, currency) {
+  const value = Number(n || 0);
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${currency} ${value.toFixed(2)}`;
+  }
+}
+
+/** Just the symbol ("₱", "€"), for an input prefix. */
+export function currencySymbol(currency) {
+  try {
+    const parts = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+    }).formatToParts(0);
+    return parts.find((p) => p.type === "currency")?.value || currency;
+  } catch {
+    return currency;
+  }
+}
+
+/** "₱58.25 = $1.00" */
+export function formatRate(rate, currency) {
+  const n = Number(rate || 0);
+  const digits = Math.min(6, Math.max(2, (String(n).split(".")[1] || "").length));
+  let text;
+  try {
+    text = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(n);
+  } catch {
+    text = `${currency} ${n}`;
+  }
+  return `${text} = $1.00`;
+}
 
 /**
- * USD credit for a PHP payment. Same integer maths as quoteTopup() in
- * supabase/functions/api/handlers.ts - keep the two identical:
- * flat PHP fee first, then convert, rounded DOWN to the cent.
+ * USD credit for a payment in another currency. Same integer maths as
+ * quoteTopup() in supabase/functions/api/handlers.ts - keep the two identical:
+ * flat fee first, then convert, rounded DOWN to the cent.
  */
-export function quoteTopup(php, rate, fee = 0) {
-  const phpCents = Math.round(Number(php || 0) * 100);
+export function quoteTopup(paid, rate, fee = 0) {
+  const paidCents = Math.round(Number(paid || 0) * 100);
   const feeCents = Math.round(Number(fee || 0) * 100);
-  const rateUnits = Math.round(Number(rate || 0) * 10000);
-  const netCents = phpCents - feeCents;
+  const rateUnits = Math.round(Number(rate || 0) * RATE_UNITS);
+  const netCents = paidCents - feeCents;
   const usdCents =
     netCents > 0 && rateUnits > 0
-      ? Number((BigInt(netCents) * BigInt(10000)) / BigInt(rateUnits))
+      ? Number((BigInt(netCents) * BigInt(RATE_UNITS)) / BigInt(rateUnits))
       : 0;
   return {
-    php: phpCents / 100,
+    paid: paidCents / 100,
     fee: feeCents / 100,
-    rate: rateUnits / 10000,
+    rate: rateUnits / RATE_UNITS,
     usd: usdCents / 100,
     usdCents,
   };
 }
 
-/** The live top-up settings from the (realtime) global site_settings row. */
-export function useTopupConfig() {
-  const { data: rows, isPending } = useSiteSettings();
+/** A cached row from topup_rates, normalised. */
+export function normaliseRate(r) {
+  const rate = Number(r?.rate_per_usd);
+  return {
+    id: r?.id,
+    currency: r?.currency,
+    name: r?.name || "",
+    rate: Number.isFinite(rate) && rate > 0 ? rate : null,
+    fee: Number(r?.fee || 0),
+    min: Number(r?.min_amount || 0),
+    max: Number(r?.max_amount || 0),
+    enabled: !!r?.enabled,
+    sortOrder: Number(r?.sort_order || 0),
+    updatedAt: r?.updated_date || null,
+  };
+}
+
+export const topupRatesQuery = () =>
+  queryOptions({
+    queryKey: configKeys.topupRates(),
+    queryFn: async () => (await base44.entities.TopupRate.list("sort_order", 50)) || [],
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+
+/**
+ * Every top-up currency (realtime). `usable` = enabled with a rate set.
+ * `byCurrency` looks one up by code.
+ */
+export function useTopupRates() {
+  const { data: rows, isPending } = useQuery(topupRatesQuery());
+  useConfigRealtime(base44.entities.TopupRate, configKeys.topupRates());
   return useMemo(() => {
-    const s = pickGlobalSettings(rows) || {};
-    const rate = Number(s.topup_rate_php_per_usd);
+    const all = (rows || [])
+      .map(normaliseRate)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.currency.localeCompare(b.currency));
     return {
       loading: isPending,
-      rate: Number.isFinite(rate) && rate > 0 ? rate : null,
-      fee: Number(s.topup_fee_php || 0),
-      min: Number(s.topup_min_php || 0),
-      max: Number(s.topup_max_php || 0),
-      updatedAt: s.topup_rate_updated_at || null,
+      all,
+      usable: all.filter((r) => r.enabled && r.rate),
+      byCurrency: Object.fromEntries(all.map((r) => [r.currency, r])),
     };
   }, [rows, isPending]);
 }
 
-/** Why a PHP amount can't be submitted yet, or null when it can. */
-export function topupProblem(php, cfg, t) {
+/** Payment methods members can top up with in this currency. */
+export const methodsFor = (methods, currency) =>
+  (methods || []).filter((m) => (m.currency || null) === currency);
+
+/** Quick-pick amounts scaled to a currency's minimum (and capped at its max). */
+export function quickAmounts(rate, count = 6) {
+  if (!rate?.min) return [];
+  const steps = [1, 2, 5, 10, 20, 50];
+  const out = steps.map((s) => niceRound(rate.min * s)).filter((v) => !rate.max || v <= rate.max);
+  return [...new Set(out)].slice(0, count);
+}
+function niceRound(v) {
+  const mag = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
+  return Math.ceil(v / mag) * mag;
+}
+
+/** Why an amount can't be submitted yet, or null when it can. */
+export function topupProblem(amount, rate, t) {
   const tu = t.topup;
-  if (!cfg.rate) return tu.rateNotSet;
-  const n = Number(php);
+  if (!rate?.rate || !rate.enabled) return tu.rateNotSet;
+  const n = Number(amount);
   // At most 2 decimals (same tolerance as the server: 1000.1 * 100 isn't exact in floats).
   const twoDecimals = Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
   if (!Number.isFinite(n) || n <= 0 || !twoDecimals) return tu.invalidAmount;
-  if (cfg.min && n < cfg.min) return tu.belowMin.replace("{min}", formatPhp(cfg.min));
-  if (cfg.max && n > cfg.max) return tu.aboveMax.replace("{max}", formatPhp(cfg.max));
-  if (quoteTopup(n, cfg.rate, cfg.fee).usdCents <= 0) return tu.belowFee;
+  if (rate.min && n < rate.min)
+    return tu.belowMin.replace("{min}", formatIn(rate.min, rate.currency));
+  if (rate.max && n > rate.max)
+    return tu.aboveMax.replace("{max}", formatIn(rate.max, rate.currency));
+  if (quoteTopup(n, rate.rate, rate.fee).usdCents <= 0) return tu.belowFee;
   return null;
 }
 
 /** Readable message for a `topup` server error code. */
 export function topupErrorText(code, t) {
   const tu = t.topup;
-  const [key, arg] = String(code || "").split(":");
+  const [key, arg, cur] = String(code || "").split(":");
   switch (key) {
     case "topup_rate_not_set":
       return tu.rateNotSet;
     case "topup_rate_changed":
       return tu.rateChanged;
     case "amount_below_min":
-      return tu.belowMin.replace("{min}", formatPhp(arg));
+      return tu.belowMin.replace("{min}", formatIn(arg, cur || "PHP"));
     case "amount_above_max":
-      return tu.aboveMax.replace("{max}", formatPhp(arg));
+      return tu.aboveMax.replace("{max}", formatIn(arg, cur || "PHP"));
     case "amount_below_fee":
       return tu.belowFee;
     case "invalid_amount":
       return tu.invalidAmount;
     case "method_unavailable":
+    case "currency_mismatch":
       return tu.methodUnavailable;
     case "method_required":
       return t.wallet.chooseMethod;

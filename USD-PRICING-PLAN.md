@@ -7,55 +7,55 @@ Source: `BidKita_USD_Pricing_Enhanced_Developer_Proposal-1.docx.pdf` (stage 1 on
 | # | Question | Decision |
 |---|---|---|
 | 1 | Existing balances / prices | **Not converted.** Every stored number is read as USD from now on. Site is still in development: auction prices are re-entered by hand in USD. |
-| 2 | Top-up fee | **Flat PHP fee**, admin-set, taken off before conversion. |
-| 3 | Rounding | **Down to the cent** (never over-credit). `USD = floor((PHP − fee) / rate)` |
-| 4 | Min / max | Defaults ₱500 / ₱100,000, admin-editable. Fee must be below the minimum. |
-| 5 | Stripe | Not used. The code path stays and would charge the USD credit in USD. |
+| 2 | Top-up currencies | **Several** (PHP first). Each has its own rate (units per $1), flat fee, min and max, all in that currency. |
+| 3 | Fee | Flat, per currency, taken off before conversion. |
+| 4 | Rounding | **Down to the cent.** `USD = floor((paid − fee) / rate)`. Rates have up to 6 decimals. |
+| 5 | Stripe | Not used. A card gateway with no currency would charge USD directly. |
 | 6 | Second approval, proof upload | Not needed. |
 
 ## What changed
 
 **Database:** `supabase/migrations/20261205020000_usd_topup_rate.sql`
-- `site_settings`: `active_currency = 'USD'`, plus `topup_rate_php_per_usd`, `topup_fee_php`, `topup_min_php`, `topup_max_php`, `topup_rate_updated_at/by`. Check constraints on the values.
-- Trigger `guard_topup_rate`: these columns can only be changed by the server action (a staff browser session gets an error). Every change is written to the new append-only `topup_rate_history` table.
-- `wallet_transactions`: `currency` (default USD), `paid_amount`, `paid_currency`, `fx_rate`, `fee_amount`, unique `reference_code` (`BK-XXXXXXXXXX`, backfilled on every row).
-- Trigger `wallet_ledger_append_only`: amounts never change; only a pending row can change status; confirmed/failed rows can't be deleted. Test-mode rows are exempt. DBA override: `set local bidkita.ledger_override = 'on'`.
-- New capability `fx.manage` (Admin and Super admin) for changing the rate.
+- `site_settings.active_currency = 'USD'`.
+- New `topup_rates` (one row per currency: `currency`, `name`, `rate_per_usd`, `fee`, `min_amount`, `max_amount`, `enabled`, `sort_order`, `updated_by`). Public read and realtime; written only by the server. PHP is seeded closed with no rate.
+- Append-only `topup_rate_history`, written by a trigger on every change.
+- `payment_methods.currency` (FK to `topup_rates`). Existing manual methods are set to PHP.
+- `wallet_transactions`: `currency` (USD), `paid_amount`, `paid_currency`, `fx_rate`, `fee_amount`, unique `reference_code` (`BK-XXXXXXXXXX`).
+- Trigger `wallet_ledger_append_only`: amounts never change; only pending rows change status; finished rows can't be deleted. Test rows are exempt; DBA override `set local bidkita.ledger_override = 'on'`.
+- Capability `fx.manage` (Admin and Super admin).
 
 **Server:** `supabase/functions/api/handlers.ts`
-- `CURRENCY = "USD"`. Winner notification text uses `$`.
-- `topup`: takes `php_amount` (old clients' `amount` is treated as PHP). Checks the rate is set, the min/max and 2-decimal amounts. Rejects with `topup_rate_changed` if the rate changed after the member's preview. Calculates the credit with integer maths and saves PHP paid, rate, fee and USD credit on the pending row. `request_id` makes double submits idempotent.
-- New `setTopupRate` (requires `fx.manage`): validates, updates the settings, writes `activity_logs`.
-- `approveTopup`: writes `activity_logs`. The notification and a new email show PHP paid / fee / rate / USD credited / reference.
+- `CURRENCY = "USD"`.
+- `topup`: the currency comes from the payment method (never the caller). Checks the currency is open, the min/max and the 2-decimal amount, and the `expected_rate` (refused with `topup_rate_changed` if staff changed it). Integer-maths quote; saves the paid side on the pending row; `request_id` makes double submits idempotent.
+- `setTopupRate` (`fx.manage`): adds or updates one currency, validated, logged to `activity_logs`.
+- `approveTopup`: activity log, plus a notification and email with paid / fee / rate / USD / reference.
 
 **Front end**
-- `src/lib/currency.jsx` → USD/$. i18n `$` labels. Remaining ₱ fallbacks and peso icons → $.
-- `src/lib/topup.js`: the shared quote (same maths as the server), config hook, validation, error text.
-- `TopupQuote` preview on Deposit, desktop Wallet and MobileWallet. Amounts are entered in ₱.
-- Wallet history shows the PHP paid. The receipt (dialog and print) shows PHP paid, fee, rate, USD credited, status and transaction ID. Print output is now HTML-escaped.
-- Admin → Payments: new **PHP top-up rate** card (read-only without `fx.manage`; confirm dialog; recent changes). The approvals queue shows PHP → USD, rate, fee and transaction ID, and flags **pre-USD requests**.
+- `src/lib/topup.js`: shared quote (same maths as the server), `useTopupRates` (realtime), `formatIn` (Intl symbols), quick amounts scaled to each currency's minimum, validation, error text.
+- Deposit page: a currency picker (shown when more than one is open), then amount, then the methods for that currency, then review. Wallet page and mobile wallet: the selected method decides the currency.
+- Receipt, wallet history and approvals queue show the paid currency, rate, fee, USD and transaction ID. Pre-USD pending requests are flagged.
+- Admin → Payments: **Top-up currencies** card (one row per currency, open/closed switch, add currency, recent changes). Payment-method form: "Currency members pay in".
 
 ## Deploy order
 
-1. Reject any old pending test top-ups (flagged "pre-USD request"); approving one would credit its PHP number as dollars. Then re-enter auction prices in USD.
-2. Run the migration SQL.
-3. Deploy the `api` edge function.
-4. **Set the rate right away** (Admin → Payments → PHP top-up rate). Until then members see "Top-ups are temporarily unavailable".
-5. Deploy the front end.
+1. Reject any old pending test top-ups (flagged "pre-USD request"). Re-enter auction prices in USD.
+2. Run the migration, then deploy the `api` edge function.
+3. Admin → Payments → Top-up currencies: set the PHP rate and switch it **Open**. Add other currencies, then point payment methods at them.
+4. Deploy the front end.
 
-## Acceptance checks (proposal §9)
+## Acceptance checks
 
-- [ ] Rate 58.00, ₱5,800, no fee → preview and credit $100.00
-- [ ] Rate 58.00, ₱5,800, ₱25 fee → $99.56
-- [ ] Submit a request, change the rate → the pending request keeps its rate and credit
-- [ ] Preview open, rate changed meanwhile → submit is refused with "rate just changed"
-- [ ] Double-click submit → one pending request
-- [ ] Approve twice (two tabs) → one credit
-- [ ] Reject with a reason → no credit; reason, actor and time in the activity log; member notified and emailed
-- [ ] Ledger, member history, admin queue, receipt and email show the same figures and transaction ID
-- [ ] Staff without `fx.manage` see the rate card read-only; a direct `site_settings` update of the rate from the browser fails
-- [ ] Amounts below the minimum, above the maximum, not above the fee, or with 3 decimals are refused (browser and server)
-- [ ] `update wallet_transactions set amount = …` on a confirmed row fails; deleting it fails
+- [ ] PHP 58.00, ₱5,800, no fee → $100.00; ₱25 fee → $99.56
+- [ ] EUR 0.9215, €100 → $108.51
+- [ ] Two currencies open → the deposit page shows the picker; methods filter by currency; amounts, quick picks and preview switch
+- [ ] Closed currency or no rate → its methods are hidden; the server refuses `topup_rate_not_set`
+- [ ] Change a rate after submitting → the pending request keeps its rate and credit
+- [ ] Preview open, rate changed meanwhile → refused with "rate just changed"
+- [ ] Double-click submit → one request; approve twice → one credit
+- [ ] Reject → no credit; reason and actor logged; member notified and emailed
+- [ ] Ledger, history, approvals, receipt and email agree
+- [ ] No `fx.manage` → currency card read-only; a direct `topup_rates` write from the browser fails
+- [ ] Editing or deleting a confirmed ledger row in SQL fails
 
 ## Out of scope / later
 

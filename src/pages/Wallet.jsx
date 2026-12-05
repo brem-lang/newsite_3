@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/AuthContext";
 import { useRefundRequests } from "@/lib/queries/wallet";
@@ -10,7 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency } from "@/lib/currency";
 import {
-  PHP_SYMBOL, PHP_QUICK_AMOUNTS, formatPhp, useTopupConfig, topupProblem, topupErrorText, newRequestId,
+  formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, topupProblem, topupErrorText, newRequestId,
 } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
 import { Button } from "@/components/ui/button";
@@ -30,19 +30,31 @@ const EMPTY = [];
 export default function Wallet() {
   const { t } = useI18n();
   const { symbol } = useCurrency();
-  const cfg = useTopupConfig();
+  const rates = useTopupRates();
   const { user } = useAuth();
   const { balance, transactions, loading, refresh } = useWallet(user?.id, true);
   const isMobile = useIsMobileView();
   const { session_id: sessionId, method_id: methodId } = route.useSearch();
   const navigate = useNavigate();
-  // What the member pays, in PHP; the wallet is credited in USD at the saved rate.
-  const [amount, setAmount] = useState(1000);
+  // What the member pays, in the chosen method's currency (null = that
+  // currency's default); the wallet is credited in USD at the saved rate.
+  const [amountRaw, setAmount] = useState(null);
   const [requestId, setRequestId] = useState(newRequestId);
-  const { data: methods = EMPTY, isPending: methodsLoading } = usePaymentMethods();
+  const { data: allMethods = EMPTY, isPending: methodsLoading } = usePaymentMethods();
+  // Only methods whose currency is open for top-ups (enabled, rate set).
+  const methods = useMemo(
+    () => allMethods.filter((m) => m.currency && rates.usable.some((r) => r.currency === m.currency)),
+    [allMethods, rates.usable]
+  );
   const [picked, setSelected] = useState(null);
   // Default to the first enabled method until the user picks one.
-  const selected = picked ?? methods[0]?.id ?? null;
+  const selected = methods.some((m) => m.id === picked) ? picked : methods[0]?.id ?? null;
+  const pickMethod = (id) => {
+    const next = methods.find((m) => m.id === id);
+    const current = methods.find((m) => m.id === selected);
+    if (next?.currency !== current?.currency) setAmount(null);
+    setSelected(id);
+  };
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -50,8 +62,11 @@ export default function Wallet() {
   const [receiptTxn, setReceiptTxn] = useState(null);
   const { data: refundReqs = EMPTY, refetch: refetchRefunds } = useRefundRequests(user?.id);
 
-  const quickAmounts = PHP_QUICK_AMOUNTS.slice(0, 4);
-  const problem = cfg.loading ? null : topupProblem(amount, cfg, t);
+  const topupMethod = methods.find((m) => m.id === selected);
+  const rate = topupMethod ? rates.byCurrency[topupMethod.currency] || null : null;
+  const quickAmounts = quickFor(rate, 4);
+  const amount = amountRaw ?? quickAmounts[1] ?? quickAmounts[0] ?? "";
+  const problem = rates.loading ? null : topupProblem(amount, rate, t);
 
   // Handle return from a Stripe checkout redirect.
   useEffect(() => {
@@ -107,8 +122,9 @@ export default function Wallet() {
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
-        php_amount: Number(amount),
-        expected_rate: cfg.rate,
+        paid_amount: Number(amount),
+        currency: rate?.currency,
+        expected_rate: rate?.rate,
         request_id: requestId,
         payment_method_id: selected,
         reference,
@@ -151,11 +167,11 @@ export default function Wallet() {
           methods={methods}
           methodsLoading={methodsLoading}
           selected={selected}
-          setSelected={setSelected}
+          setSelected={pickMethod}
           amount={amount}
           setAmount={setAmount}
           quickAmounts={quickAmounts}
-          topupConfig={cfg}
+          topupRate={rate}
           topupProblem={problem}
           reference={reference}
           setReference={setReference}
@@ -231,7 +247,7 @@ export default function Wallet() {
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setSelected(m.id)}
+                    onClick={() => pickMethod(m.id)}
                     className={cn(
                       "flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium transition-all",
                       active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-background hover:bg-secondary/60"
@@ -255,7 +271,7 @@ export default function Wallet() {
               <div className="flex flex-wrap gap-2">
                 {quickAmounts.map((amt) => (
                   <Button key={amt} variant={Number(amount) === amt ? "default" : "outline"} onClick={() => setAmount(amt)} className="px-5">
-                    {PHP_SYMBOL}{amt.toLocaleString("en-US")}
+                    {currencySymbol(rate?.currency)}{amt.toLocaleString("en-US")}
                   </Button>
                 ))}
               </div>
@@ -263,16 +279,16 @@ export default function Wallet() {
 
             <div className="flex gap-3">
               <div className="relative flex-1">
-                <span className="absolute top-1/2 -translate-y-1/2 start-3 text-sm font-bold text-muted-foreground">{PHP_SYMBOL}</span>
-                <Input type="number" min={cfg.min || 1} max={cfg.max || undefined} step="0.01" aria-label={t.topup.amountLabel} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-11 ps-8" />
+                <span className="absolute top-1/2 -translate-y-1/2 start-3 text-sm font-bold text-muted-foreground">{currencySymbol(rate?.currency)}</span>
+                <Input type="number" min={rate?.min || 1} max={rate?.max || undefined} step="0.01" aria-label={t.topup.amountLabel.replace("{currency}", rate?.currency || "")} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-11 ps-8" />
               </div>
-              <Button onClick={handleTopUp} disabled={submitting || cfg.loading || !!problem} className="px-6">
+              <Button onClick={handleTopUp} disabled={submitting || !rate || !!problem} className="px-6">
                 {submitting ? (isLive ? t.wallet.redirecting : t.wallet.topping) : t.wallet.confirm}
               </Button>
             </div>
 
-            {problem && cfg.rate ? <p className="-mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
-            <TopupQuote php={amount} cfg={cfg} />
+            {problem && rate ? <p className="-mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
+            <TopupQuote amount={amount} rate={rate} />
 
             {needsRef && (
               <div>
@@ -325,7 +341,7 @@ export default function Wallet() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {formatDateTime(txn.created_date)}
-                        {txn.paid_currency === "PHP" ? ` · ${formatPhp(txn.paid_amount)}` : ""}
+                        {txn.paid_currency && txn.paid_currency !== "USD" ? ` · ${formatIn(txn.paid_amount, txn.paid_currency)}` : ""}
                       </p>
                     </div>
                   </div>

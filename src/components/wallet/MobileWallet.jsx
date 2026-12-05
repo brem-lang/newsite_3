@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
-import { PHP_SYMBOL, formatPhp } from "@/lib/topup";
+import { formatIn, currencySymbol } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ const TYPE_META = (t) => ({
 
 export default function MobileWallet({
   user, balance, transactions, loading, methods, methodsLoading = false, selected, setSelected,
-  amount, setAmount, quickAmounts, topupConfig, topupProblem, reference, setReference, onTopUp, submitting,
+  amount, setAmount, quickAmounts, topupRate, topupProblem, reference, setReference, onTopUp, submitting,
   onReceipt, onRefund, requestedIds, onRefresh
 }) {
   const { t, dir } = useI18n();
@@ -165,23 +165,23 @@ export default function MobileWallet({
                             Number(amount) !== amt && "bg-muted/60 text-muted-foreground"
                           )}
                         >
-                          {PHP_SYMBOL}{amt.toLocaleString("en-US")}
+                          {currencySymbol(topupRate?.currency)}{amt.toLocaleString("en-US")}
                         </Button>
                       ))}
                     </div>
                     <div className="relative mt-2">
-                      <span className="absolute top-1/2 -translate-y-1/2 start-3 text-[13px] font-bold text-muted-foreground">{PHP_SYMBOL}</span>
+                      <span className="absolute top-1/2 -translate-y-1/2 start-3 text-[13px] font-bold text-muted-foreground">{currencySymbol(topupRate?.currency)}</span>
                       <Input
-                        type="number" min={topupConfig?.min || 1} max={topupConfig?.max || undefined} step="0.01" value={amount}
-                        aria-label={t.topup.amountLabel}
+                        type="number" min={topupRate?.min || 1} max={topupRate?.max || undefined} step="0.01" value={amount}
+                        aria-label={t.topup.amountLabel.replace("{currency}", topupRate?.currency || "")}
                         onChange={(e) => setAmount(e.target.value)}
                         className="h-11 text-center text-base font-extrabold bg-muted/60 border-border"
                       />
                     </div>
-                    {topupProblem && topupConfig?.rate ? (
+                    {topupProblem && topupRate ? (
                       <p className="mt-1.5 text-[11px] font-medium text-destructive">{topupProblem}</p>
                     ) : null}
-                    <TopupQuote php={amount} cfg={topupConfig} compact className="mt-2" />
+                    <TopupQuote amount={amount} rate={topupRate} compact className="mt-2" />
                   </div>
 
                   <div>
@@ -224,12 +224,12 @@ export default function MobileWallet({
 
                   <Button
                     onClick={onTopUp}
-                    disabled={submitting || topupConfig?.loading || !!topupProblem}
+                    disabled={submitting || !topupRate || !!topupProblem}
                     className="w-full h-11 text-[13px] font-bold gap-1.5"
                   >
                     {submitting ? t.wallet.topping : (
                       <span className="flex items-center gap-1">
-                        {t.wallet.confirm} · {formatPhp(amount)}
+                        {t.wallet.confirm} · {formatIn(amount, topupRate?.currency || "USD")}
                         <ChevronRight className={cn("w-4 h-4", arrowCls)} aria-hidden="true" />
                       </span>
                     )}
@@ -300,7 +300,7 @@ export default function MobileWallet({
                                   {new Date(txn.created_date).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
                                 </span>
                                 <StatusTag status={txn.status} t={t} />
-                                {txn.paid_currency === "PHP" ? <span className="tabular-nums">{formatPhp(txn.paid_amount)}</span> : null}
+                                {txn.paid_currency && txn.paid_currency !== "USD" ? <span className="tabular-nums">{formatIn(txn.paid_amount, txn.paid_currency)}</span> : null}
                               </p>
                             </div>
                             <p className={cn(

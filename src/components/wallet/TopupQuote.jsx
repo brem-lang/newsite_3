@@ -1,23 +1,24 @@
 import React from "react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { formatPhp, formatRate, quoteTopup } from "@/lib/topup";
+import { formatIn, formatRate, quoteTopup } from "@/lib/topup";
 
 /**
- * PHP → USD preview shown before a top-up is submitted: what the member pays,
- * the flat fee, the rate, and the dollars their wallet receives.
+ * Preview shown before a top-up is submitted: what the member pays (in the
+ * method's currency), the flat fee, the rate, and the dollars their wallet
+ * receives. `rate` is a normalised topup_rates row (see useTopupRates).
  */
-export default function TopupQuote({ php, cfg, className, compact = false }) {
+export default function TopupQuote({ amount, rate, className, compact = false }) {
   const { t } = useI18n();
   const tu = t.topup;
-  if (!cfg?.rate) {
+  if (!rate?.rate || !rate.enabled) {
     return <p className={cn("text-xs text-warning", className)}>{tu.rateNotSet}</p>;
   }
-  const q = quoteTopup(php, cfg.rate, cfg.fee);
+  const q = quoteTopup(amount, rate.rate, rate.fee);
   const rows = [
-    [tu.youPay, formatPhp(q.php)],
-    ...(q.fee > 0 ? [[tu.fee, `− ${formatPhp(q.fee)}`]] : []),
-    [tu.rate, formatRate(q.rate)],
+    [tu.youPay, formatIn(q.paid, rate.currency)],
+    ...(q.fee > 0 ? [[tu.fee, `− ${formatIn(q.fee, rate.currency)}`]] : []),
+    [tu.rate, formatRate(q.rate, rate.currency)],
   ];
   return (
     <div className={cn("rounded-xl border border-border bg-secondary/40 text-sm", compact ? "p-2.5 space-y-1" : "p-3.5 space-y-1.5", className)}>

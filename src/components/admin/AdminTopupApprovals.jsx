@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogForm, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { formatPhp, formatRate } from "@/lib/topup";
+import { formatIn, formatRate } from "@/lib/topup";
 
 const NONE = [];
 
@@ -83,15 +83,17 @@ export default function AdminTopupApprovals() {
     }
   };
 
-  const isPhp = (x) => x?.paid_currency === "PHP";
+  // Requests made since the switch to USD carry the paid side (currency, rate, fee).
+  const isPhp = (x) => !!x?.paid_currency && x.paid_currency !== "USD";
+  const paidText = (x) => formatIn(x.paid_amount, x.paid_currency);
 
   const approve = async (txn) => {
     const description = isPhp(txn)
       ? a.approveTextPhp
-          .replace("{php}", formatPhp(txn.paid_amount))
+          .replace("{php}", paidText(txn))
           .replace("{name}", nameOf(txn))
           .replace("{amount}", money(txn.amount))
-          .replace("{rate}", formatRate(txn.fx_rate))
+          .replace("{rate}", formatRate(txn.fx_rate, txn.paid_currency))
       : a.approveText.replace("{amount}", money(txn.amount)).replace("{name}", nameOf(txn));
     const ok = await askConfirm({
       title: a.approveTitle,
@@ -130,9 +132,9 @@ export default function AdminTopupApprovals() {
     ? [
         ...(isPhp(view)
           ? [
-              { label: a.phpPaid, value: formatPhp(view.paid_amount) },
-              { label: a.fee, value: Number(view.fee_amount) > 0 ? formatPhp(view.fee_amount) : "—" },
-              { label: a.rate, value: formatRate(view.fx_rate) },
+              { label: a.phpPaid.replace("{currency}", view.paid_currency), value: paidText(view) },
+              { label: a.fee, value: Number(view.fee_amount) > 0 ? formatIn(view.fee_amount, view.paid_currency) : "—" },
+              { label: a.rate, value: formatRate(view.fx_rate, view.paid_currency) },
             ]
           : []),
         { label: a.refCode, value: view.reference_code, copy: true },
@@ -159,7 +161,7 @@ export default function AdminTopupApprovals() {
               <div className="min-w-0">
                 <p className="font-medium text-sm truncate">{isLabelLoading(users, x.user_id) ? <LabelPlaceholder /> : nameOf(x)}</p>
                 <p className="text-xs text-muted-foreground truncate">
-                  {isPhp(x) ? `${formatPhp(x.paid_amount)} → ` : ""}{money(x.amount)} · {x.reference || "—"} · {timeAgo(x.created_date)}
+                  {isPhp(x) ? `${paidText(x)} → ` : ""}{money(x.amount)} · {x.reference || "—"} · {timeAgo(x.created_date)}
                   {!isPhp(x) ? <span className="ms-1 font-semibold text-destructive">· {a.legacyShort}</span> : null}
                 </p>
               </div>
@@ -245,7 +247,7 @@ export default function AdminTopupApprovals() {
               <DialogTitle>{a.rejectTitle}</DialogTitle>
               {rejecting ? (
                 <DialogDescription>
-                  {isPhp(rejecting) ? `${formatPhp(rejecting.paid_amount)} → ` : ""}{money(rejecting.amount)} · {nameOf(rejecting)}
+                  {isPhp(rejecting) ? `${paidText(rejecting)} → ` : ""}{money(rejecting.amount)} · {nameOf(rejecting)}
                 </DialogDescription>
               ) : null}
             </DialogHeader>

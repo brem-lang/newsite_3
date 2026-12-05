@@ -75,7 +75,7 @@ export const configQueries = {
 };
 
 /** Keep a cached config list in step with its table. */
-function useConfigRealtime(entity, queryKey) {
+export function useConfigRealtime(entity, queryKey) {
   const qc = useQueryClient();
   const keyStr = JSON.stringify(queryKey);
   useEffect(() => {

@@ -17,6 +17,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogForm
 } from "@/components/ui/dialog";
 import SelectField from "@/components/ui/select-field";
+import { useTopupRates } from "@/lib/topup";
 
 const NONE = [];
 
@@ -38,6 +39,8 @@ export default function AdminPaymentMethods() {
   const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(emptyForm());
+  // Currencies a method can take payments in (Admin → Payments → Top-up currencies).
+  const rates = useTopupRates();
   // Re-read this panel and the site-wide payment-method / settings caches.
   const load = useCallback(() => {
     refresh();
@@ -47,7 +50,7 @@ export default function AdminPaymentMethods() {
 
   const openNew = () => { setForm(emptyForm()); setDialog(true); };
   const openEdit = (method) => {
-    setForm({ ...emptyForm(), ...method, id: method.id, hasCred: method.type === "live_gateway" });
+    setForm({ ...emptyForm(), ...method, currency: method.currency || "", id: method.id, hasCred: method.type === "live_gateway" });
     if (method.type === "live_gateway") {
       base44.entities.PaymentMethodCredential.filter({ payment_method_id: method.id }).then((rows) => {
         const c = rows?.[0] || {};
@@ -69,7 +72,9 @@ export default function AdminPaymentMethods() {
         logo: form.logo,
         instructions: form.instructions,
         enabled: form.enabled,
-        display_order: Number(form.display_order) || 0
+        display_order: Number(form.display_order) || 0,
+        // Manual methods always take a top-up currency; "" (USD direct) is only for card gateways.
+        currency: form.currency || (form.type === "live_gateway" ? null : "PHP")
       };
       if (form.id) {
         await base44.entities.PaymentMethod.update(form.id, payload);
@@ -139,7 +144,7 @@ export default function AdminPaymentMethods() {
                   {method.logo ? <img src={method.logo} alt="" className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg bg-secondary grid place-items-center"><CreditCard className="w-5 h-5 text-muted-foreground" /></div>}
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{method.name}</p>
-                    <p className="text-xs text-muted-foreground">{typeLabel(method.type)} {method.provider ? `· ${method.provider}` : ""}</p>
+                    <p className="text-xs text-muted-foreground">{typeLabel(method.type)} · {method.currency || "USD"} {method.provider ? `· ${method.provider}` : ""}</p>
                   </div>
                 </div>
                 <span className={cn("inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full", method.enabled ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>
@@ -177,6 +182,17 @@ export default function AdminPaymentMethods() {
                   <Input value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })} placeholder="stripe, paypal…" disabled={form.type !== "live_gateway"} />
                 </Field>
               </div>
+              <Field label={m.methodCurrency}>
+                <SelectField value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
+                  {form.type === "live_gateway" ? <option value="">{m.methodCurrencyUsd}</option> : null}
+                  {rates.all.map((r) => (
+                    <option key={r.currency} value={r.currency}>
+                      {r.currency}{r.name ? ` · ${r.name}` : ""}{r.enabled && r.rate ? "" : ` (${m.methodDisabled})`}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
               <Field label={m.methodLogo}>
                 <Input value={form.logo} onChange={(e) => setForm({ ...form, logo: e.target.value })} placeholder="https://…" />
               </Field>
@@ -207,7 +223,7 @@ export default function AdminPaymentMethods() {
 }
 
 function emptyForm() {
-  return { id: "", name: "", type: "manual", provider: "", logo: "", instructions: "", enabled: true, display_order: 0, secret_key: "", publishable_key: "", credId: "" };
+  return { id: "", name: "", type: "manual", currency: "PHP", provider: "", logo: "", instructions: "", enabled: true, display_order: 0, secret_key: "", publishable_key: "", credId: "" };
 }
 
 function Field({ label, children }) {
