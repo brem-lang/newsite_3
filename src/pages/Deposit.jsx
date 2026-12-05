@@ -15,6 +15,7 @@ import {
   topupProblem, topupErrorText, newRequestId,
 } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
+import CurrencyPicker from "@/components/wallet/CurrencyPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -221,27 +222,7 @@ export default function Deposit() {
           ) : null}
           {rate ? (
            <div className="native-panel rounded-xl p-5">
-            {currencies.length > 1 ? (
-              <div className="mb-4">
-                <p className="text-sm font-semibold">{t.topup.payIn}</p>
-                <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={t.topup.payIn}>
-                  {currencies.map((r) => (
-                    <Button
-                      key={r.currency}
-                      type="button"
-                      role="radio"
-                      aria-checked={r.currency === currency}
-                      variant={r.currency === currency ? "gold" : "outline"}
-                      onClick={() => pickCurrency(r.currency)}
-                      className="tap-44 px-3 text-sm"
-                    >
-                      {currencySymbol(r.currency)} {r.currency}
-                      {r.name ? <span className="ms-1 hidden text-xs font-normal opacity-70 sm:inline">{r.name}</span> : null}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            <CurrencyPicker currencies={currencies} value={currency} onChange={pickCurrency} label={t.topup.payIn} className="mb-4" />
             <p className="text-sm font-semibold">{t.topup.amountLabel.replace("{currency}", currency)}</p>
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-secondary/50 px-4 py-3">
               <span className="font-display text-2xl font-extrabold text-muted-foreground">{currencySymbol(currency)}</span>

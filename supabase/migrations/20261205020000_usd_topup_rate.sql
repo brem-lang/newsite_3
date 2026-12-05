@@ -21,6 +21,8 @@ create table if not exists public.topup_rates (
   id uuid primary key default gen_random_uuid(),
   currency text not null unique check (currency ~ '^[A-Z]{3}$' and currency <> 'USD'),
   name text not null default '',
+  -- Sign shown before amounts in this currency (₱, €, AED…); empty = the code.
+  symbol text not null default '' check (char_length(symbol) <= 5),
   rate_per_usd numeric(18,6) check (rate_per_usd is null or (rate_per_usd > 0 and rate_per_usd <= 1000000)),
   fee numeric(14,2) not null default 0 check (fee >= 0),
   min_amount numeric(14,2) not null check (min_amount > 0),
@@ -49,8 +51,8 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 -- Pesos first. No rate yet: an admin sets it (and enables it) in Admin > Payments.
-insert into public.topup_rates (currency, name, min_amount, max_amount, enabled, sort_order)
-values ('PHP', 'Philippine peso', 500, 100000, false, 10)
+insert into public.topup_rates (currency, name, symbol, min_amount, max_amount, enabled, sort_order)
+values ('PHP', 'Philippine peso', '₱', 500, 100000, false, 10)
 on conflict (currency) do nothing;
 
 /* 3. Append-only history of every rate / fee / limit change ------------------------- */

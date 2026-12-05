@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
-import { formatIn, formatRate } from "@/lib/topup";
+import { formatIn, formatRate, useTopupRates } from "@/lib/topup";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -18,6 +18,7 @@ const TYPE_LABEL = (t) => ({
 export default function ReceiptModal({ transaction, open, onOpenChange }) {
   const { t } = useI18n();
   const { symbol } = useCurrency();
+  useTopupRates(); // admin-set currency signs for the paid side
   if (!transaction) return null;
 
   const labels = TYPE_LABEL(t);

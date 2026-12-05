@@ -10,9 +10,10 @@ import { formatDateTime } from "@/lib/format";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency } from "@/lib/currency";
 import {
-  formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, topupProblem, topupErrorText, newRequestId,
+  formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, methodsFor, topupProblem, topupErrorText, newRequestId,
 } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
+import CurrencyPicker from "@/components/wallet/CurrencyPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -41,20 +42,20 @@ export default function Wallet() {
   const [amountRaw, setAmount] = useState(null);
   const [requestId, setRequestId] = useState(newRequestId);
   const { data: allMethods = EMPTY, isPending: methodsLoading } = usePaymentMethods();
-  // Only methods whose currency is open for top-ups (enabled, rate set).
-  const methods = useMemo(
-    () => allMethods.filter((m) => m.currency && rates.usable.some((r) => r.currency === m.currency)),
-    [allMethods, rates.usable]
+  // Currencies open for top-ups (enabled, rate set) that have a method.
+  const currencies = useMemo(
+    () => rates.usable.filter((r) => methodsFor(allMethods, r.currency).length > 0),
+    [rates.usable, allMethods]
   );
+  const [pickedCurrency, setPickedCurrency] = useState(null);
+  const rate = currencies.find((r) => r.currency === pickedCurrency) || currencies[0] || null;
+  // Only the chosen currency's methods.
+  const methods = useMemo(() => methodsFor(allMethods, rate?.currency), [allMethods, rate?.currency]);
   const [picked, setSelected] = useState(null);
-  // Default to the first enabled method until the user picks one.
+  // Default to the first method until the user picks one.
   const selected = methods.some((m) => m.id === picked) ? picked : methods[0]?.id ?? null;
-  const pickMethod = (id) => {
-    const next = methods.find((m) => m.id === id);
-    const current = methods.find((m) => m.id === selected);
-    if (next?.currency !== current?.currency) setAmount(null);
-    setSelected(id);
-  };
+  const pickMethod = setSelected;
+  const pickCurrency = (c) => { setPickedCurrency(c); setAmount(null); };
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -62,8 +63,6 @@ export default function Wallet() {
   const [receiptTxn, setReceiptTxn] = useState(null);
   const { data: refundReqs = EMPTY, refetch: refetchRefunds } = useRefundRequests(user?.id);
 
-  const topupMethod = methods.find((m) => m.id === selected);
-  const rate = topupMethod ? rates.byCurrency[topupMethod.currency] || null : null;
   const quickAmounts = quickFor(rate, 4);
   const amount = amountRaw ?? quickAmounts[1] ?? quickAmounts[0] ?? "";
   const problem = rates.loading ? null : topupProblem(amount, rate, t);
@@ -168,6 +167,9 @@ export default function Wallet() {
           methodsLoading={methodsLoading}
           selected={selected}
           setSelected={pickMethod}
+          currencies={currencies}
+          currency={rate?.currency}
+          onCurrency={pickCurrency}
           amount={amount}
           setAmount={setAmount}
           quickAmounts={quickAmounts}
@@ -239,6 +241,7 @@ export default function Wallet() {
           </div>
         ) : (
           <>
+            <CurrencyPicker currencies={currencies} value={rate?.currency} onChange={pickCurrency} label={t.topup.payIn} size="sm" />
             <p className="text-sm text-muted-foreground">{t.wallet.chooseMethod}</p>
             <div className="flex flex-wrap gap-2">
               {methods.map((m) => {

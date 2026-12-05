@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
 import { formatIn, currencySymbol } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
+import CurrencyPicker from "@/components/wallet/CurrencyPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,7 @@ const TYPE_META = (t) => ({
 
 export default function MobileWallet({
   user, balance, transactions, loading, methods, methodsLoading = false, selected, setSelected,
-  amount, setAmount, quickAmounts, topupRate, topupProblem, reference, setReference, onTopUp, submitting,
+  amount, setAmount, quickAmounts, topupRate, topupProblem, currencies, currency, onCurrency, reference, setReference, onTopUp, submitting,
   onReceipt, onRefund, requestedIds, onRefresh
 }) {
   const { t, dir } = useI18n();
@@ -149,6 +150,7 @@ export default function MobileWallet({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <CurrencyPicker currencies={currencies} value={currency} onChange={onCurrency} label={t.topup.payIn} size="sm" />
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">{t.wallet.amount}</p>
                     <div className={cn("flex gap-1.5 overflow-x-auto pb-1", noScroll)}>

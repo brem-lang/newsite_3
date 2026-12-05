@@ -17,7 +17,7 @@ Source: `BidKita_USD_Pricing_Enhanced_Developer_Proposal-1.docx.pdf` (stage 1 on
 
 **Database:** `supabase/migrations/20261205020000_usd_topup_rate.sql`
 - `site_settings.active_currency = 'USD'`.
-- New `topup_rates` (one row per currency: `currency`, `name`, `rate_per_usd`, `fee`, `min_amount`, `max_amount`, `enabled`, `sort_order`, `updated_by`). Public read and realtime; written only by the server. PHP is seeded closed with no rate.
+- New `topup_rates` (one row per currency: `currency`, `name`, `symbol` (admin-set sign, e.g. ₱), `rate_per_usd`, `fee`, `min_amount`, `max_amount`, `enabled`, `sort_order`, `updated_by`). Public read and realtime; written only by the server. PHP is seeded closed with no rate.
 - Append-only `topup_rate_history`, written by a trigger on every change.
 - `payment_methods.currency` (FK to `topup_rates`). Existing manual methods are set to PHP.
 - `wallet_transactions`: `currency` (USD), `paid_amount`, `paid_currency`, `fx_rate`, `fee_amount`, unique `reference_code` (`BK-XXXXXXXXXX`).
@@ -32,15 +32,15 @@ Source: `BidKita_USD_Pricing_Enhanced_Developer_Proposal-1.docx.pdf` (stage 1 on
 
 **Front end**
 - `src/lib/topup.js`: shared quote (same maths as the server), `useTopupRates` (realtime), `formatIn` (Intl symbols), quick amounts scaled to each currency's minimum, validation, error text.
-- Deposit page: a currency picker (shown when more than one is open), then amount, then the methods for that currency, then review. Wallet page and mobile wallet: the selected method decides the currency.
+- Member side: a shared `CurrencyPicker` (shown when more than one currency is open) on the deposit page, wallet page and mobile wallet. Payment methods, amounts, quick picks and the preview all follow the chosen currency. Amounts use the admin-set sign.
 - Receipt, wallet history and approvals queue show the paid currency, rate, fee, USD and transaction ID. Pre-USD pending requests are flagged.
-- Admin → Payments: **Top-up currencies** card (one row per currency, open/closed switch, add currency, recent changes). Payment-method form: "Currency members pay in".
+- Admin → **Payment methods**, redesigned: one tab per currency (sign, code, open dot, method count). Each tab shows that currency's settings card (sign, name, rate, fee, min, max, Open switch, example) and then its payment methods. "Add method" uses the tab's currency. Add currency is a dialog (saved closed). Per-currency change history. A "Card (USD)" tab appears only if a card gateway has no currency. Admin → Payments no longer has a rate card.
 
 ## Deploy order
 
 1. Reject any old pending test top-ups (flagged "pre-USD request"). Re-enter auction prices in USD.
 2. Run the migration, then deploy the `api` edge function.
-3. Admin → Payments → Top-up currencies: set the PHP rate and switch it **Open**. Add other currencies, then point payment methods at them.
+3. Admin → Payment methods → PHP tab: set the rate and switch it **Open**. Add other currencies, then point payment methods at them.
 4. Deploy the front end.
 
 ## Acceptance checks

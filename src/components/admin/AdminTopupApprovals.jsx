@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogForm, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { formatIn, formatRate } from "@/lib/topup";
+import { formatIn, formatRate, useTopupRates } from "@/lib/topup";
 
 const NONE = [];
 
@@ -55,6 +55,7 @@ export default function AdminTopupApprovals() {
   const qc = useQueryClient();
   const askConfirm = useConfirm();
   const { data: pending = NONE } = useQuery(pendingQuery());
+  useTopupRates(); // admin-set currency signs for the paid side
   const users = useAdminUsersByIds(pending.map((x) => x.user_id), "*");
   const [deciding, setDeciding] = useState("");
   const [viewing, setViewing] = useState(null);

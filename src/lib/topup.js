@@ -10,53 +10,53 @@ import { useConfigRealtime } from "@/lib/queries/config";
 // Rates are stored with 6 decimals (e.g. 58.25 PHP or 0.921500 EUR per $1).
 const RATE_UNITS = 1_000_000;
 
-/** "₱1,234.00", "€12.50", "AED 100.00" - whatever symbol the browser knows. */
-export function formatIn(n, currency) {
-  const value = Number(n || 0);
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${currency} ${value.toFixed(2)}`;
-  }
-}
+// Admin-set signs (topup_rates.symbol), filled in whenever the rates load.
+// Codes without one fall back to the browser's symbol, then to the code.
+const SYMBOLS = new Map();
 
-/** Just the symbol ("₱", "€"), for an input prefix. */
-export function currencySymbol(currency) {
+function intlSymbol(currency) {
   try {
     const parts = new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
       currencyDisplay: "narrowSymbol",
     }).formatToParts(0);
-    return parts.find((p) => p.type === "currency")?.value || currency;
+    return parts.find((p) => p.type === "currency")?.value || null;
   } catch {
-    return currency;
+    return null;
   }
+}
+
+/** The sign for a currency: admin-set, else the browser's (₱, €), else the code. */
+export function currencySymbol(currency) {
+  if (!currency) return "";
+  return SYMBOLS.get(currency) || intlSymbol(currency) || currency;
+}
+
+function withSymbol(currency, digitsText) {
+  const sign = currencySymbol(currency);
+  // Letter codes read better with a space: "AED 100.00", but "₱100.00".
+  return /^[A-Za-z]+$/.test(sign) ? `${sign} ${digitsText}` : `${sign}${digitsText}`;
+}
+
+const digits = (n, min = 2, max = 2) =>
+  Number(n || 0).toLocaleString("en-US", {
+    minimumFractionDigits: min,
+    maximumFractionDigits: max,
+  });
+
+/** "₱1,234.00", "€12.50", "AED 100.00" */
+export function formatIn(n, currency) {
+  const value = Number(n || 0);
+  const text = withSymbol(currency, digits(Math.abs(value)));
+  return value < 0 ? `−${text}` : text;
 }
 
 /** "₱58.25 = $1.00" */
 export function formatRate(rate, currency) {
   const n = Number(rate || 0);
-  const digits = Math.min(6, Math.max(2, (String(n).split(".")[1] || "").length));
-  let text;
-  try {
-    text = new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(n);
-  } catch {
-    text = `${currency} ${n}`;
-  }
-  return `${text} = $1.00`;
+  const places = Math.min(6, Math.max(2, (String(n).split(".")[1] || "").length));
+  return `${withSymbol(currency, digits(n, places, places))} = $1.00`;
 }
 
 /**
@@ -89,6 +89,7 @@ export function normaliseRate(r) {
     id: r?.id,
     currency: r?.currency,
     name: r?.name || "",
+    symbol: r?.symbol || "",
     rate: Number.isFinite(rate) && rate > 0 ? rate : null,
     fee: Number(r?.fee || 0),
     min: Number(r?.min_amount || 0),
@@ -119,6 +120,10 @@ export function useTopupRates() {
     const all = (rows || [])
       .map(normaliseRate)
       .sort((a, b) => a.sortOrder - b.sortOrder || a.currency.localeCompare(b.currency));
+    for (const r of all) {
+      if (r.symbol) SYMBOLS.set(r.currency, r.symbol);
+      else SYMBOLS.delete(r.currency);
+    }
     return {
       loading: isPending,
       all,

@@ -1240,6 +1240,8 @@ async function setTopupRate(actor: Row, body: Payload) {
   const currency = String(body["currency"] || "").trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency) || currency === CURRENCY) return fail("invalid_currency");
   const name = String(body["name"] || "").trim().slice(0, 60);
+  const symbol = body["symbol"] === undefined ? undefined : String(body["symbol"] || "").trim();
+  if (symbol !== undefined && symbol.length > 5) return fail("invalid_symbol");
   const enabled = body["enabled"] !== false;
   const rawRate = body["rate"];
   const rate = rawRate === null || rawRate === undefined || rawRate === "" ? null : Number(rawRate);
@@ -1261,6 +1263,7 @@ async function setTopupRate(actor: Row, body: Payload) {
     currency, rate_per_usd: rate, fee, min_amount: min, max_amount: max, enabled, updated_by: actor["id"],
   };
   if (name) values["name"] = name;
+  if (symbol !== undefined) values["symbol"] = symbol;
   if (body["sort_order"] !== undefined) values["sort_order"] = Number(body["sort_order"]) || 0;
 
   const { data, error } = await admin

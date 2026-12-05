@@ -8,7 +8,6 @@ import { useAdminData, useAdminUsersByIds, adminSection, adminRpc, warmAdmin, wa
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
 import AdminPagination from "@/components/admin/AdminPagination";
 import AdminTopupApprovals, { prefetchTopups } from "@/components/admin/AdminTopupApprovals";
-import AdminTopupRates from "@/components/admin/AdminTopupRates";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -179,7 +178,6 @@ export default function AdminPayments() {
       </div>
 
       {/* Top-ups waiting for staff (compact list; full request in a dialog). */}
-      <AdminTopupRates />
       <AdminTopupApprovals />
 
       <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
