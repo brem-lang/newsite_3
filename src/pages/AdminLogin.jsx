@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Shield, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
+import { startStaffSessionClock, staffSignOutMessage } from "@/components/admin/StaffSessionGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,8 @@ export default function AdminLogin({ onVerified }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Why the last staff session ended (idle, 12-hour limit, expired), if it did.
+  const [notice] = useState(() => (typeof window === "undefined" ? "" : staffSignOutMessage()));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -31,6 +34,7 @@ export default function AdminLogin({ onVerified }) {
         setError(t.admin.notAdmin);
         return;
       }
+      startStaffSessionClock();
       if (onVerified) onVerified(caps);
       else window.location.href = "/admin";
     } catch (err) {
@@ -79,6 +83,12 @@ export default function AdminLogin({ onVerified }) {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
+
+          {notice && !error && (
+            <p className="text-sm rounded-lg border border-border bg-muted/50 px-3 py-2 text-muted-foreground" role="status">
+              {notice}
+            </p>
+          )}
 
           {error && (
             <p className="text-sm text-destructive" role="alert">

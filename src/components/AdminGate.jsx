@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Admin from "@/pages/Admin";
 import AdminLogin from "@/pages/AdminLogin";
+import StaffSessionGuard from "@/components/admin/StaffSessionGuard";
 import { adminKeys } from "@/lib/queries/keys";
 import { clearAdminCache, useAdminCapabilities } from "@/lib/queries/admin";
 import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
@@ -17,9 +18,15 @@ import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
 export default function AdminGate() {
   const qc = useQueryClient();
   const { data: caps, isPending } = useAdminCapabilities();
+  const signedOut = useCallback(() => clearAdminCache(qc), [qc]);
 
   // Login form or dashboard: unknown yet, so no layout-shaped skeleton.
   if (isPending) return <AppShellSkeleton />;
   if (!caps) return <AdminLogin onVerified={(next) => qc.setQueryData(adminKeys.capabilities(), next)} />;
-  return <Admin caps={caps} onSignedOut={() => clearAdminCache(qc)} />;
+  return (
+    <>
+      <StaffSessionGuard onSignedOut={signedOut} />
+      <Admin caps={caps} onSignedOut={signedOut} />
+    </>
+  );
 }

@@ -1,6 +1,8 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
+import { useRouter } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { base44, customerSignOutWasIntentional } from "@/api/base44Client";
 import { configKeys, adminKeys } from "@/lib/queries/keys";
 import { useSiteSettings } from "@/lib/queries/config";
 
@@ -14,6 +16,7 @@ const isUserScoped = (query) => {
 
 export const AuthProvider = ({ children }) => {
   const qc = useQueryClient();
+  const router = useRouter();
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
@@ -78,12 +81,28 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     checkUserAuth();
     const unsubscribe = base44.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        const wasSignedIn = !!lastUserId.current;
+        // Not the Log out button (in this or another tab): the session
+        // expired or was revoked. Say so, with a way back to where they were.
+        if (wasSignedIn && !customerSignOutWasIntentional() && !window.location.pathname.startsWith("/admin")) {
+          const here = window.location.pathname + window.location.search;
+          toast.error("Your session has expired. Please sign in again.", {
+            id: "session-expired",
+            duration: 10000,
+            action: { label: "Sign in", onClick: () => base44.auth.redirectToLogin(here) },
+          });
+        }
+        // Re-run route guards: signed-in-only pages send the visitor to
+        // /login (and back here afterwards); public pages stay put.
+        if (wasSignedIn) router.invalidate();
+      }
       // A sign-out must tear the app down; other events refresh in the
       // background without blanking the current page.
       checkUserAuth({ silent: event !== "SIGNED_OUT" });
     });
     return unsubscribe;
-  }, [checkUserAuth]);
+  }, [checkUserAuth, router]);
 
   const logout = async (shouldRedirect = true) => {
     setUser(null);

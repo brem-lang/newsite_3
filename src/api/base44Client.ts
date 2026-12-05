@@ -458,6 +458,45 @@ function currentProfile(): Promise<Row> {
   return promise;
 }
 
+/* ----------------------------- session end ------------------------------ */
+// A sign-out the person asked for (Log out button, suspended account) versus
+// one that just happened (session expired or revoked). Only the second shows
+// "your session has expired". The customer mark lives in localStorage so a
+// log-out in one tab isn't reported as an expiry in the others.
+
+const CUSTOMER_SIGNOUT_MARK = "bidkita-signout-at";
+const INTENTIONAL_WINDOW_MS = 10_000;
+let adminSignOutAt = 0;
+
+function markCustomerSignOut() {
+  try {
+    window.localStorage.setItem(CUSTOMER_SIGNOUT_MARK, String(Date.now()));
+  } catch {
+    /* storage unavailable: worst case an intentional sign-out reads as expired */
+  }
+}
+
+/** True when the customer sign-out that just happened was requested. */
+export function customerSignOutWasIntentional() {
+  try {
+    const at = Number(window.localStorage.getItem(CUSTOMER_SIGNOUT_MARK) || 0);
+    return Date.now() - at < INTENTIONAL_WINDOW_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the staff sign-out that just happened was requested in this tab. */
+export function adminSignOutWasIntentional() {
+  return Date.now() - adminSignOutAt < INTENTIONAL_WINDOW_MS;
+}
+
+/** Network trouble or a server error is not proof that the session is dead. */
+function isTransientAuthError(error: Row) {
+  const status = Number(error?.status ?? 0);
+  return error?.name === "AuthRetryableFetchError" || status === 0 || status >= 500;
+}
+
 const auth = {
   async me() {
     return currentProfile();
@@ -576,6 +615,7 @@ const auth = {
   },
   async logout(redirectTo?: string) {
     invalidateProfileCache();
+    markCustomerSignOut();
     await supabase.auth.signOut();
     if (redirectTo) window.location.href = redirectTo;
     return { ok: true };
@@ -628,6 +668,7 @@ const adminAuth = {
     return loadProfile(supabaseAdmin);
   },
   async logout() {
+    adminSignOutAt = Date.now();
     await supabaseAdmin.auth.signOut();
     return { ok: true };
   },
@@ -652,7 +693,21 @@ const functions = {
    */
   async invoke(name: string, payload: Row = {}) {
     if (name === "myAdminCapabilities") return { data: await myAdminCapabilities(), status: 200 };
-    const { data, error } = await db().functions.invoke("api", { body: { name, payload } });
+    const client = db();
+    const call = () => client.functions.invoke("api", { body: { name, payload } });
+    let { data, error } = await call();
+    // 401 = the server no longer accepts this session. Try one refresh; if the
+    // auth server refuses it too, the session is over: sign out locally so the
+    // app shows "session expired" instead of a generic error.
+    if (error && error.context?.status === 401 && (await hasSession(client))) {
+      const { error: refreshError } = await client.auth.refreshSession();
+      if (!refreshError) {
+        ({ data, error } = await call());
+      } else if (!isTransientAuthError(refreshError)) {
+        await client.auth.signOut({ scope: "local" });
+        return { data: { error: "session_expired" }, status: 401 };
+      }
+    }
     if (error) return { data: { error: error.message || "Request failed" }, status: 500 };
     return { data: data?.data ?? {}, status: data?.status ?? 200 };
   },
