@@ -9,6 +9,10 @@ import { useI18n } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency } from "@/lib/currency";
+import {
+  PHP_SYMBOL, PHP_QUICK_AMOUNTS, formatPhp, useTopupConfig, topupProblem, topupErrorText, newRequestId,
+} from "@/lib/topup";
+import TopupQuote from "@/components/wallet/TopupQuote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -25,13 +29,16 @@ const EMPTY = [];
 
 export default function Wallet() {
   const { t } = useI18n();
-  const { symbol, code } = useCurrency();
+  const { symbol } = useCurrency();
+  const cfg = useTopupConfig();
   const { user } = useAuth();
   const { balance, transactions, loading, refresh } = useWallet(user?.id, true);
   const isMobile = useIsMobileView();
   const { session_id: sessionId, method_id: methodId } = route.useSearch();
   const navigate = useNavigate();
-  const [amount, setAmount] = useState(50);
+  // What the member pays, in PHP; the wallet is credited in USD at the saved rate.
+  const [amount, setAmount] = useState(1000);
+  const [requestId, setRequestId] = useState(newRequestId);
   const { data: methods = EMPTY, isPending: methodsLoading } = usePaymentMethods();
   const [picked, setSelected] = useState(null);
   // Default to the first enabled method until the user picks one.
@@ -43,7 +50,8 @@ export default function Wallet() {
   const [receiptTxn, setReceiptTxn] = useState(null);
   const { data: refundReqs = EMPTY, refetch: refetchRefunds } = useRefundRequests(user?.id);
 
-  const quickAmounts = [25, 50, 100, 250];
+  const quickAmounts = PHP_QUICK_AMOUNTS.slice(0, 4);
+  const problem = cfg.loading ? null : topupProblem(amount, cfg, t);
 
   // Handle return from a Stripe checkout redirect.
   useEffect(() => {
@@ -92,20 +100,22 @@ export default function Wallet() {
   const needsRef = selectedMethod?.type === "manual" || selectedMethod?.type === "transfer" || selectedMethod?.type === "cod";
 
   const handleTopUp = async () => {
-    if (!user || amount <= 0) return;
+    if (!user) return;
+    if (problem) { toast.error(problem); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
     setSubmitting(true);
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
-        amount,
+        php_amount: Number(amount),
+        expected_rate: cfg.rate,
+        request_id: requestId,
         payment_method_id: selected,
         reference,
-        app_url: window.location.origin,
-        currency: code
+        app_url: window.location.origin
       });
       const data = res.data || {};
-      if (data.error) { toast.error(data.error); return; }
+      if (data.error) { toast.error(topupErrorText(data.error, t)); return; }
       if (data.status === "redirect" && data.url) {
         window.location.href = data.url;
         return;
@@ -113,6 +123,7 @@ export default function Wallet() {
       if (data.status === "pending") {
         toast.success(t.wallet.pendingMsg);
         setReference("");
+        setRequestId(newRequestId());
       } else if (data.status === "confirmed") {
         toast.success(t.wallet.confirmedMsg);
       }
@@ -143,6 +154,9 @@ export default function Wallet() {
           setSelected={setSelected}
           amount={amount}
           setAmount={setAmount}
+          quickAmounts={quickAmounts}
+          topupConfig={cfg}
+          topupProblem={problem}
           reference={reference}
           setReference={setReference}
           onTopUp={handleTopUp}
@@ -240,19 +254,25 @@ export default function Wallet() {
               <p className="text-sm text-muted-foreground mb-2">{t.wallet.quickAmounts}</p>
               <div className="flex flex-wrap gap-2">
                 {quickAmounts.map((amt) => (
-                  <Button key={amt} variant={amount === amt ? "default" : "outline"} onClick={() => setAmount(amt)} className="px-5">
-                    {symbol}{amt}
+                  <Button key={amt} variant={Number(amount) === amt ? "default" : "outline"} onClick={() => setAmount(amt)} className="px-5">
+                    {PHP_SYMBOL}{amt.toLocaleString("en-US")}
                   </Button>
                 ))}
               </div>
             </div>
 
             <div className="flex gap-3">
-              <Input type="number" min="1" value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="flex-1 h-11" />
-              <Button onClick={handleTopUp} disabled={submitting || amount <= 0} className="px-6">
+              <div className="relative flex-1">
+                <span className="absolute top-1/2 -translate-y-1/2 start-3 text-sm font-bold text-muted-foreground">{PHP_SYMBOL}</span>
+                <Input type="number" min={cfg.min || 1} max={cfg.max || undefined} step="0.01" aria-label={t.topup.amountLabel} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-11 ps-8" />
+              </div>
+              <Button onClick={handleTopUp} disabled={submitting || cfg.loading || !!problem} className="px-6">
                 {submitting ? (isLive ? t.wallet.redirecting : t.wallet.topping) : t.wallet.confirm}
               </Button>
             </div>
+
+            {problem && cfg.rate ? <p className="-mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
+            <TopupQuote php={amount} cfg={cfg} />
 
             {needsRef && (
               <div>
@@ -303,7 +323,10 @@ export default function Wallet() {
                         {isTopup ? t.wallet.typeTopup : txn.type === "winning_bid" ? (t.wallet.typeWinning || t.auction.winner) : txn.type === "refund" ? t.wallet.typeRefund : t.wallet.typeSubscription}
                         <StatusTag status={txn.status} t={t} />
                       </p>
-                      <p className="text-xs text-muted-foreground">{formatDateTime(txn.created_date)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDateTime(txn.created_date)}
+                        {txn.paid_currency === "PHP" ? ` · ${formatPhp(txn.paid_amount)}` : ""}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">

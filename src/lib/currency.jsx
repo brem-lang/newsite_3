@@ -1,10 +1,11 @@
 import React, { createContext, useContext } from "react";
 import { cn } from "@/lib/utils";
 
-// The site trades in Philippine pesos only. There is no currency setting:
-// every price, balance and payment is shown and charged in PHP.
-export const CURRENCY_CODE = "PHP";
-export const CURRENCY_SYMBOL = "₱";
+// The platform trades in US dollars only. There is no currency switcher:
+// every price, bid, balance and charge is in USD. Members top up in PHP at the
+// admin-set rate (src/lib/topup.js); only the top-up screens show PHP.
+export const CURRENCY_CODE = "USD";
+export const CURRENCY_SYMBOL = "$";
 
 const format = (n) => `${CURRENCY_SYMBOL}${Number(n || 0).toFixed(2)}`;
 const VALUE = { code: CURRENCY_CODE, symbol: CURRENCY_SYMBOL, format };

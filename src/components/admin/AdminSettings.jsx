@@ -39,7 +39,7 @@ export default function AdminSettings() {
   const [form, setForm] = useState({
     site_name: "", tagline: "", timezone: "Asia/Jerusalem",
     contact_email: "", support_whatsapp: "", maintenance_mode: false, maintenance_message: "",
-    active_currency: "PHP"
+    active_currency: "USD"
   });
   const [saving, setSaving] = useState(false);
 
@@ -53,7 +53,7 @@ export default function AdminSettings() {
         support_whatsapp: r.support_whatsapp || "",
         maintenance_mode: !!r.maintenance_mode,
         maintenance_message: r.maintenance_message || "",
-        active_currency: "PHP"
+        active_currency: "USD"
       });
   }, [row]);
 

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogForm, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { formatPhp, formatRate } from "@/lib/topup";
 
 const NONE = [];
 
@@ -82,10 +83,19 @@ export default function AdminTopupApprovals() {
     }
   };
 
+  const isPhp = (x) => x?.paid_currency === "PHP";
+
   const approve = async (txn) => {
+    const description = isPhp(txn)
+      ? a.approveTextPhp
+          .replace("{php}", formatPhp(txn.paid_amount))
+          .replace("{name}", nameOf(txn))
+          .replace("{amount}", money(txn.amount))
+          .replace("{rate}", formatRate(txn.fx_rate))
+      : a.approveText.replace("{amount}", money(txn.amount)).replace("{name}", nameOf(txn));
     const ok = await askConfirm({
       title: a.approveTitle,
-      description: a.approveText.replace("{amount}", money(txn.amount)).replace("{name}", nameOf(txn)),
+      description,
       confirmLabel: t.admin.payments.approve,
     });
     if (ok && (await decide(txn, "approve"))) setViewing(null);
@@ -118,6 +128,14 @@ export default function AdminTopupApprovals() {
   // Only what's already stored: the transaction and the member's profile.
   const details = view
     ? [
+        ...(isPhp(view)
+          ? [
+              { label: a.phpPaid, value: formatPhp(view.paid_amount) },
+              { label: a.fee, value: Number(view.fee_amount) > 0 ? formatPhp(view.fee_amount) : "—" },
+              { label: a.rate, value: formatRate(view.fx_rate) },
+            ]
+          : []),
+        { label: a.refCode, value: view.reference_code, copy: true },
         { label: a.method, value: view.description || view.provider },
         { label: a.reference, value: view.reference, copy: true },
         { label: a.phone, value: viewUser?.phone, copy: true },
@@ -141,7 +159,8 @@ export default function AdminTopupApprovals() {
               <div className="min-w-0">
                 <p className="font-medium text-sm truncate">{isLabelLoading(users, x.user_id) ? <LabelPlaceholder /> : nameOf(x)}</p>
                 <p className="text-xs text-muted-foreground truncate">
-                  {money(x.amount)} · {x.reference || "—"} · {timeAgo(x.created_date)}
+                  {isPhp(x) ? `${formatPhp(x.paid_amount)} → ` : ""}{money(x.amount)} · {x.reference || "—"} · {timeAgo(x.created_date)}
+                  {!isPhp(x) ? <span className="ms-1 font-semibold text-destructive">· {a.legacyShort}</span> : null}
                 </p>
               </div>
               <div className="flex gap-1.5 shrink-0">
@@ -173,9 +192,13 @@ export default function AdminTopupApprovals() {
               </DialogHeader>
 
               <div className="flex items-baseline justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3">
-                <span className="text-sm text-muted-foreground">{a.amount}</span>
+                <span className="text-sm text-muted-foreground">{isPhp(view) ? a.credit : a.amount}</span>
                 <span className="font-heading text-2xl font-extrabold">{money(view.amount)}</span>
               </div>
+
+              {!isPhp(view) ? (
+                <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">{a.legacy}</p>
+              ) : null}
 
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 {details.map((d) => (
@@ -220,7 +243,11 @@ export default function AdminTopupApprovals() {
           <DialogForm onSubmit={(e) => { e.preventDefault(); confirmReject(); }}>
             <DialogHeader>
               <DialogTitle>{a.rejectTitle}</DialogTitle>
-              {rejecting ? <DialogDescription>{money(rejecting.amount)} · {nameOf(rejecting)}</DialogDescription> : null}
+              {rejecting ? (
+                <DialogDescription>
+                  {isPhp(rejecting) ? `${formatPhp(rejecting.paid_amount)} → ` : ""}{money(rejecting.amount)} · {nameOf(rejecting)}
+                </DialogDescription>
+              ) : null}
             </DialogHeader>
             <div className="space-y-1.5">
               <Label htmlFor="topup-reject-reason">{a.reason}</Label>

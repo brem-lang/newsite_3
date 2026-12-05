@@ -28,9 +28,61 @@ async function mustWrite<T extends { error: unknown }>(q: PromiseLike<T>): Promi
 }
 
 const CAPS = ["join_auctions", "place_bids", "topup_wallet"] as const;
-// The site trades in Philippine pesos only (Stripe: 100 centavos per peso).
-const CURRENCY = "PHP";
+// The platform trades in US dollars (Stripe: 100 cents per dollar). Members
+// in the Philippines top up in PHP at the admin-set rate (see topup()).
+const CURRENCY = "USD";
 const CURRENCY_UNIT = 100;
+
+/* ------------------------- PHP top-up rate + quote ------------------------ */
+
+type TopupConfig = { rate: number | null; fee: number; min: number; max: number };
+
+async function topupConfig(): Promise<TopupConfig> {
+  const { data } = await admin
+    .from("site_settings")
+    .select("key, topup_rate_php_per_usd, topup_fee_php, topup_min_php, topup_max_php")
+    .limit(10);
+  const rows = (data || []) as Row[];
+  const r = rows.find((x) => x["key"] === "global") || rows[0] || {};
+  const rate = Number(r["topup_rate_php_per_usd"]);
+  return {
+    rate: Number.isFinite(rate) && rate > 0 ? rate : null,
+    fee: Number(r["topup_fee_php"] || 0),
+    min: Number(r["topup_min_php"] || 0),
+    max: Number(r["topup_max_php"] || 0),
+  };
+}
+
+/**
+ * USD credit for a PHP payment, in integer minor units so no float rounding
+ * creeps in. Rule: the flat PHP fee comes off first, then the rest converts at
+ * the rate, rounded DOWN to the cent. Mirrored in src/lib/topup.js - keep the
+ * two identical.
+ */
+function quoteTopup(paidPhp: number, rate: number, fee: number) {
+  const phpCents = Math.round(paidPhp * 100);
+  const feeCents = Math.round(fee * 100);
+  const rateUnits = Math.round(rate * 10000);
+  const netCents = phpCents - feeCents;
+  const usdCents = netCents > 0 && rateUnits > 0
+    ? Number((BigInt(netCents) * 10000n) / BigInt(rateUnits))
+    : 0;
+  return { php: phpCents / 100, fee: feeCents / 100, rate: rateUnits / 10000, usd: usdCents / 100, usdCents };
+}
+
+const twoDecimals = (n: number) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
+const usdText = (n: unknown) => `$${Number(n || 0).toFixed(2)}`;
+const phpText = (n: unknown) =>
+  `PHP ${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** One line describing a top-up, for notifications and emails. */
+function topupSummary(txn: Row) {
+  const ref = txn["reference_code"] || "-";
+  if (txn["paid_currency"] !== "PHP") return `${usdText(txn["amount"])} (ref ${ref})`;
+  const fee = Number(txn["fee_amount"] || 0);
+  return `${phpText(txn["paid_amount"])} paid${fee > 0 ? `, ${phpText(fee)} fee` : ""}, ` +
+    `at PHP ${Number(txn["fx_rate"]).toFixed(4)} per $1 = ${usdText(txn["amount"])} credited (ref ${ref})`;
+}
 
 function permissionState(user: Row, cap: string) {
   const value = (user?.permissions || {})[cap];
@@ -571,7 +623,7 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
 
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
     const text =
-      `You won "${a["title"]}" with a winning bid of ₱${Number(winningAmount || 0).toFixed(2)}.` +
+      `You won "${a["title"]}" with a winning bid of $${Number(winningAmount || 0).toFixed(2)}.` +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: winnerId,
@@ -1068,18 +1120,36 @@ async function topup(user: Row, body: Payload) {
     return ok({ status: "confirmed", amount: creditAmount });
   }
 
-  const amount = Number(body["amount"]);
+  // Members always enter what they pay in PHP. Older clients sent the PHP
+  // figure as "amount".
+  const paid = Number(body["php_amount"] ?? body["amount"]);
   const methodId = body["payment_method_id"];
-  if (!methodId || !amount || amount <= 0) return fail("Invalid request");
+  if (!methodId) return fail("method_required");
+  if (!Number.isFinite(paid) || paid <= 0 || !twoDecimals(paid)) return fail("invalid_amount");
 
   const method = await getRow("payment_methods", methodId);
-  if (!method || !method["enabled"]) return fail("Method not available");
+  if (!method || !method["enabled"]) return fail("method_unavailable");
+
+  const cfg = await topupConfig();
+  if (!cfg.rate) return fail("topup_rate_not_set");
+  if (paid < cfg.min) return fail(`amount_below_min:${cfg.min}`);
+  if (paid > cfg.max) return fail(`amount_above_max:${cfg.max}`);
+  // The member saw a preview at some rate; if staff changed it since, show the
+  // new figures instead of crediting something they did not agree to.
+  const expected = body["expected_rate"];
+  if (expected !== undefined && expected !== null &&
+      Math.round(Number(expected) * 10000) !== Math.round(cfg.rate * 10000)) {
+    return { data: { error: "topup_rate_changed", rate: cfg.rate, fee: cfg.fee }, status: 409 };
+  }
+  const quote = quoteTopup(paid, cfg.rate, cfg.fee);
+  if (quote.usdCents <= 0) return fail("amount_below_fee");
+  const amount = quote.usd;
 
   if (method["type"] === "live_gateway" && method["provider"] === "stripe") {
     const cred = await credentialFor(methodId);
     if (!cred?.secret_key) return fail("Payment method not configured");
 
-    // Currency is fixed on the server (PHP), never chosen by the caller.
+    // Currency is fixed on the server (USD), never chosen by the caller.
     const currency = CURRENCY;
     const unit = CURRENCY_UNIT;
     const origin = body["app_url"] || String(body["success_url"] || "").replace(/\/wallet.*$/, "") || "";
@@ -1110,17 +1180,79 @@ async function topup(user: Row, body: Payload) {
     return ok({ status: "redirect", url: sess["url"] });
   }
 
-  await admin.from("wallet_transactions").insert({
-    user_id: user["id"],
-    type: "topup",
-    amount,
-    description: method["name"],
-    status: "pending",
-    payment_method_id: methodId,
-    reference: body["reference"] || "",
-    provider: method["provider"] || method["type"],
-  });
-  return ok({ status: "pending" });
+  // One request per form submission: the client sends a fresh request_id per
+  // attempt, and the unique provider_txn_id turns a double click / retry into
+  // a no-op instead of a second request.
+  const requestId = String(body["request_id"] || "").trim();
+  const providerTxnId = /^[A-Za-z0-9-]{8,64}$/.test(requestId) ? `topup:${user["id"]}:${requestId}` : null;
+  const cols = "id, amount, paid_amount, fx_rate, fee_amount, reference_code, status";
+
+  const { data: created, error: insErr } = await admin
+    .from("wallet_transactions")
+    .insert({
+      user_id: user["id"],
+      type: "topup",
+      amount,
+      currency: CURRENCY,
+      paid_amount: quote.php,
+      paid_currency: "PHP",
+      fx_rate: quote.rate,
+      fee_amount: quote.fee,
+      description: method["name"],
+      status: "pending",
+      payment_method_id: methodId,
+      reference: String(body["reference"] || "").slice(0, 120),
+      provider: method["provider"] || method["type"],
+      provider_txn_id: providerTxnId,
+    })
+    .select(cols)
+    .single();
+  if (insErr) {
+    if (String(insErr.code) === "23505" && providerTxnId) {
+      const { data: prior } = await admin
+        .from("wallet_transactions")
+        .select(cols)
+        .eq("provider_txn_id", providerTxnId)
+        .maybeSingle();
+      return ok({ ...(prior || {}), status: "pending", already: true });
+    }
+    return fail(insErr.message || "topup_failed", 500);
+  }
+  return ok({ ...(created || {}), status: "pending" });
+}
+
+/** Admin: set the PHP-per-USD top-up rate, flat fee and limits. */
+async function setTopupRate(actor: Row, body: Payload) {
+  const rate = Number(body["rate"]);
+  const fee = Number(body["fee"] ?? 0);
+  const min = Number(body["min"]);
+  const max = Number(body["max"]);
+  const fourDecimals = Math.abs(Math.round(rate * 10000) - rate * 10000) < 1e-6;
+  if (!Number.isFinite(rate) || rate < 1 || rate > 1000 || !fourDecimals) return fail("invalid_rate");
+  if (!Number.isFinite(fee) || fee < 0 || !twoDecimals(fee)) return fail("invalid_fee");
+  if (!Number.isFinite(min) || min <= 0 || !twoDecimals(min)) return fail("invalid_min");
+  if (!Number.isFinite(max) || max < min || !twoDecimals(max)) return fail("invalid_max");
+  if (fee >= min) return fail("fee_not_below_min");
+
+  const before = await topupConfig();
+  // The guard_topup_rate trigger stamps the time and writes topup_rate_history.
+  const { data, error } = await admin
+    .from("site_settings")
+    .update({
+      topup_rate_php_per_usd: rate,
+      topup_fee_php: fee,
+      topup_min_php: min,
+      topup_max_php: max,
+      topup_rate_updated_by: actor["id"],
+    })
+    .eq("key", "global")
+    .select("topup_rate_php_per_usd, topup_fee_php, topup_min_php, topup_max_php, topup_rate_updated_at, topup_rate_updated_by");
+  if (error) return fail(error.message || "write_failed", 500);
+  if (!data?.length) return fail("settings_missing", 404);
+
+  await logAdminAction(actor, "topup_rate_changed", "site_settings", "global",
+    JSON.stringify({ from: before, to: { rate, fee, min, max } }));
+  return ok({ ok: true, settings: data[0] });
 }
 
 async function credentialFor(methodId: string) {
@@ -1501,16 +1633,21 @@ async function approveTopup(actor: Row, body: Payload) {
   if (updErr) return fail(updErr.message || "write_failed", 500);
   if (!updated?.length) return fail("Transaction not pending", 409);
 
-  await notify({
-    user_id: txn["user_id"],
-    title: approved ? "Top-up approved" : "Top-up rejected",
-    body: approved
-      ? "Your wallet top-up has been confirmed."
-      : reason
-        ? `Your wallet top-up request was rejected: ${reason}`
-        : "Your wallet top-up request was rejected. Please contact support.",
-    type: approved ? "success" : "warning",
-  });
+  await logAdminAction(actor, approved ? "topup_approved" : "topup_rejected", "wallet_transaction", String(txnId),
+    JSON.stringify({
+      user_id: txn["user_id"], amount_usd: txn["amount"], paid_php: txn["paid_amount"], rate: txn["fx_rate"],
+      fee_php: txn["fee_amount"], reference_code: txn["reference_code"], reason: reason || null,
+    }));
+
+  const summary = topupSummary(txn);
+  const title = approved ? "Top-up approved" : "Top-up rejected";
+  const text = approved
+    ? `Your wallet top-up has been confirmed: ${summary}.`
+    : `Your wallet top-up request was rejected${reason ? `: ${reason}` : ". Please contact support"}. ` +
+      `Request: ${summary}. Nothing was credited.`;
+  await notify({ user_id: txn["user_id"], title, body: text, type: approved ? "success" : "warning" });
+  const member = await getRow("profiles", txn["user_id"]);
+  await emailUser(member?.["email"], title, text);
   return ok({ status: approved ? "approved" : "rejected" });
 }
 
@@ -2049,7 +2186,7 @@ async function voidWin(actor: Row, body: Payload) {
       winner?.["full_name"] || (winner?.["email"] ? String(winner["email"]).split("@")[0] : "Winner");
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
     const text =
-      `You won "${a["title"]}" with ₱${Number(runnerUp.amount || 0).toFixed(2)}.` +
+      `You won "${a["title"]}" with $${Number(runnerUp.amount || 0).toFixed(2)}.` +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: runnerUp.userId,
@@ -2219,6 +2356,7 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   deleteUser,
   resolveVerification,
   approveTopup,
+  setTopupRate,
   resolveRefund,
   updateFulfilment,
   inviteUser,
@@ -2257,6 +2395,7 @@ const ACTION_CAPABILITY: Record<string, string> = {
   inviteUser: "users.invite",
   grantBidCredits: "credits.grant",
   approveTopup: "payments.approve",
+  setTopupRate: "fx.manage",
   resolveRefund: "refunds.resolve",
   listWinnerPayments: "finance.view",
   markWinnerPaid: "winners.manage",

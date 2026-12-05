@@ -131,6 +131,7 @@ export const adminKeys = {
   paymentsSummary: () => admin("payments", "summary"),
   paymentsPage: (params) => admin("payments", "page", params),
   paymentsUserPicker: () => admin("payments", "userPicker"),
+  paymentsRateHistory: () => admin("payments", "rateHistory"),
   refundsAll: () => admin("refunds"),
   refundsPage: (scope, params) => admin("refunds", scope, "page", params),
   refundTxnsByIds: (...ids) => admin("refunds", "txns", ...ids),

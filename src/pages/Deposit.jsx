@@ -10,12 +10,17 @@ import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency } from "@/lib/currency";
+import {
+  PHP_SYMBOL, PHP_QUICK_AMOUNTS, formatPhp, formatRate, quoteTopup, useTopupConfig,
+  topupProblem, topupErrorText, newRequestId,
+} from "@/lib/topup";
+import TopupQuote from "@/components/wallet/TopupQuote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const QUICK = [25, 50, 100, 250, 500, 1000];
+const QUICK = PHP_QUICK_AMOUNTS;
 const NO_METHODS = [];
 
 function methodIcon(type) {
@@ -31,20 +36,24 @@ function methodIcon(type) {
  */
 export default function Deposit() {
   const { t } = useI18n();
-  const { symbol, code } = useCurrency();
+  const { symbol } = useCurrency();
+  const cfg = useTopupConfig();
   const { user } = useAuth();
   const { balance, refresh } = useWallet(user?.id);
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
-  const [amount, setAmount] = useState(50);
+  // What the member pays, in PHP. The wallet is credited in USD.
+  const [amount, setAmount] = useState(1000);
+  // One id per deposit: retries / double clicks reuse it, "another deposit" gets a new one.
+  const [requestId, setRequestId] = useState(newRequestId);
   // Cached for the session and shared with the wallet page.
   const { data: methods = NO_METHODS, isPending: methodsLoading } = usePaymentMethods();
   const [picked, setSelected] = useState(null);
   const selected = picked ?? methods[0]?.id ?? null;
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState(null); // { status, amount }
+  const [result, setResult] = useState(null); // { status, amount (USD), paid_amount (PHP), reference_code }
 
 
   const selectedMethod = useMemo(
@@ -55,26 +64,39 @@ export default function Deposit() {
     selectedMethod && ["manual", "transfer", "cod"].includes(selectedMethod.type);
   const isLive = selectedMethod?.type === "live_gateway";
   const numericAmount = Number(amount) || 0;
+  const quote = quoteTopup(numericAmount, cfg.rate, cfg.fee);
+  const problem = cfg.loading ? null : topupProblem(numericAmount, cfg, t);
   const Back = ArrowLeft;
 
   const submit = async () => {
     if (!user) { navigate({ to: "/login" }); return; }
-    if (numericAmount <= 0) { toast.error(t.deposit.invalidAmount); return; }
+    if (problem) { toast.error(problem); setStep(1); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
     setSubmitting(true);
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
-        amount: numericAmount,
+        php_amount: numericAmount,
+        expected_rate: cfg.rate,
+        request_id: requestId,
         payment_method_id: selected,
         reference,
         app_url: window.location.origin,
-        currency: code,
       });
       const data = res.data || {};
-      if (data.error) { toast.error(data.error); return; }
+      if (data.error) {
+        toast.error(topupErrorText(data.error, t));
+        // The rate moved under the member: back to the preview with the new figures.
+        if (data.error === "topup_rate_changed") setStep(1);
+        return;
+      }
       if (data.status === "redirect" && data.url) { window.location.href = data.url; return; }
-      setResult({ status: data.status || "pending", amount: numericAmount });
+      setResult({
+        status: data.status || "pending",
+        amount: Number(data.amount ?? quote.usd),
+        paid_amount: Number(data.paid_amount ?? numericAmount),
+        reference_code: data.reference_code || "",
+      });
       setStep(4);
       refresh();
       if (data.status === "confirmed") toast.success(t.wallet.confirmedMsg);
@@ -109,7 +131,14 @@ export default function Deposit() {
           <p className="mt-5 font-display text-3xl font-extrabold tabular-nums">
             {symbol}{Number(result.amount).toFixed(2)}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{selectedMethod?.name}</p>
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+            {formatPhp(result.paid_amount)} · {selectedMethod?.name}
+          </p>
+          {result.reference_code ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {t.receipt.refCode}: <span className="font-mono font-semibold text-foreground">{result.reference_code}</span>
+            </p>
+          ) : null}
 
           <div className="mt-6 grid gap-2">
             <Button className="h-12 rounded-2xl" onClick={() => navigate({ to: "/wallet" })}>
@@ -118,7 +147,7 @@ export default function Deposit() {
             <Button
               variant="outline"
               className="h-12 rounded-2xl"
-              onClick={() => { setResult(null); setStep(1); setReference(""); }}
+              onClick={() => { setResult(null); setStep(1); setReference(""); setRequestId(newRequestId()); }}
             >
               {t.deposit.another}
             </Button>
@@ -171,12 +200,14 @@ export default function Deposit() {
       {step === 1 && (
         <div className="space-y-5">
            <div className="native-panel rounded-xl p-5">
-            <p className="text-sm font-semibold">{t.deposit.amountTitle}</p>
+            <p className="text-sm font-semibold">{t.topup.amountLabel}</p>
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-secondary/50 px-4 py-3">
-              <span className="font-display text-2xl font-extrabold text-muted-foreground">{symbol}</span>
+              <span className="font-display text-2xl font-extrabold text-muted-foreground">{PHP_SYMBOL}</span>
               <Input
                 type="number"
-                min="1"
+                min={cfg.min || 1}
+                max={cfg.max || undefined}
+                step="0.01"
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -194,14 +225,16 @@ export default function Deposit() {
                     "tap-44 px-2 text-sm tabular-nums"
                   )}
                 >
-                  {symbol}{v}
+                  {PHP_SYMBOL}{v.toLocaleString("en-US")}
                 </Button>
               ))}
             </div>
+            <TopupQuote php={numericAmount} cfg={cfg} className="mt-4" />
+            {problem && cfg.rate ? <p className="mt-2 text-xs font-medium text-destructive">{problem}</p> : null}
           </div>
           <Button
             className="h-13 w-full rounded-2xl py-4 text-base font-bold"
-            disabled={numericAmount <= 0}
+            disabled={cfg.loading || !!problem}
             onClick={() => setStep(2)}
           >
             {t.deposit.continue}
@@ -291,14 +324,17 @@ export default function Deposit() {
            <div className="native-panel rounded-xl p-5">
             <p className="text-sm font-semibold">{t.deposit.reviewTitle}</p>
             <div className="mt-4 space-y-3 text-sm">
-              <Row label={t.wallet.amount} value={`${symbol}${numericAmount.toFixed(2)}`} strong />
+              <Row label={t.topup.youPay} value={formatPhp(quote.php)} strong />
+              {quote.fee > 0 ? <Row label={t.topup.fee} value={`− ${formatPhp(quote.fee)}`} /> : null}
+              <Row label={t.topup.rate} value={formatRate(quote.rate)} />
+              <Row label={t.topup.youGet} value={`${symbol}${quote.usd.toFixed(2)}`} strong />
               <Row label={t.wallet.chooseMethod} value={selectedMethod?.name || "—"} />
               {reference ? <Row label={t.wallet.reference} value={reference} /> : null}
               <Row label={t.nav.balance} value={`${symbol}${Number(balance || 0).toFixed(2)}`} />
               <div className="h-px bg-border" />
               <Row
                 label={t.deposit.newBalance}
-                value={`${symbol}${(Number(balance || 0) + numericAmount).toFixed(2)}`}
+                value={`${symbol}${(Number(balance || 0) + quote.usd).toFixed(2)}`}
                 strong
               />
             </div>
@@ -315,7 +351,7 @@ export default function Deposit() {
 
           <Button
             className="h-13 w-full rounded-2xl py-4 text-base font-bold"
-            disabled={submitting}
+            disabled={submitting || !!problem}
             onClick={submit}
           >
             {submitting ? (
@@ -326,7 +362,7 @@ export default function Deposit() {
             ) : (
               <span className="flex items-center gap-2">
                 <WalletIcon className="h-4 w-4" />
-                {t.deposit.confirmPay} {symbol}{numericAmount.toFixed(2)}
+                {t.deposit.confirmPay} {formatPhp(quote.php)}
               </span>
             )}
           </Button>
