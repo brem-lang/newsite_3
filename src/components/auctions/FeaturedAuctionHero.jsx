@@ -24,7 +24,7 @@ export default function FeaturedAuctionHero({ auction }) {
     : 0;
   const timerText = isLive
     ? formatCountdownCompact(remaining, t)
-    : t.auction.startsWhenFull;
+    : t.auction.startsOnFirstJoin;
 
   return (
     <button

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import HomeAuctionCard from "@/components/home/HomeAuctionCard";
 import { selectHomeAuctions } from "@/lib/homeShowcase";
 
-export default function AuctionsGrid({ auctions, loading }) {
+export default function AuctionsGrid({ auctions, loading, authed = true }) {
   const { t } = useI18n();
   const arrowCls = "";
   const shown = selectHomeAuctions(auctions);
@@ -17,8 +17,12 @@ export default function AuctionsGrid({ auctions, loading }) {
           <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-foreground">{t.home.sectionTitle}</h2>
           <p className="text-muted-foreground mt-1 text-xs sm:text-sm">{t.site.auctions.subtitle}</p>
         </div>
-        <Link to="/auctions" className="shrink-0 inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline">
-          {t.nav.auctions} <ArrowRight className={cn("w-4 h-4", arrowCls)} />
+        {/* /auctions is members-only (D-07): visitors sign in first and land there after. */}
+        <Link
+          {...(authed ? { to: "/auctions" } : { to: "/login", search: { returnTo: "/auctions" } })}
+          className="shrink-0 inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
+        >
+          {authed ? t.nav.auctions : t.home.signInToSeeAll} <ArrowRight className={cn("w-4 h-4", arrowCls)} />
         </Link>
       </div>
       {loading ? (

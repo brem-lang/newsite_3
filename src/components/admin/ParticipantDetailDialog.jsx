@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { displayVerification } from "@/lib/verification";
 import SetPasswordDialog from "@/components/admin/SetPasswordDialog";
+import { useConfirm } from "@/components/admin/ConfirmDialog";
+import { logAdminAction } from "@/lib/adminAudit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +45,7 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
   const { t, dir } = useI18n();
   const d = t.admin.participants.dialog;
   const me = useAdminMe();
+  const confirm = useConfirm();
   const [noteDraft, setNoteDraft] = useState("");
   const [postingNote, setPostingNote] = useState(false);
   const [adj, setAdj] = useState({ dir: "credit", amount: "", reason: "" });
@@ -90,14 +93,27 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
   const applyAdjustment = async () => {
     const amt = parseFloat(adj.amount);
     if (!amt || amt <= 0) return toast.error(d.amount);
+    const reason = adj.reason.trim();
+    if (!reason) return toast.error(d.reasonRequired || "Enter a reason for this adjustment");
+    const signed = adj.dir === "credit" ? Math.abs(amt) : -Math.abs(amt);
+    const verb = adj.dir === "credit" ? t.admin.payments.credit : t.admin.payments.debit;
+    const who = participant.full_name || participant.email || "—";
+    const before = Number(money$.balance || 0);
+    const ok = await confirm({
+      title: `${verb} $${money(Math.abs(amt))}?`,
+      description: `${who}: balance $${money(before)} → $${money(before + signed)}. Reason: ${reason}`,
+      confirmLabel: verb,
+      destructive: adj.dir === "debit",
+    });
+    if (!ok) return;
     setBusyAdj(true);
     try {
-      const signed = adj.dir === "credit" ? Math.abs(amt) : -Math.abs(amt);
       await base44.entities.WalletTransaction.create({
         user_id: participant.id, type: "adjustment", amount: signed,
-        description: `${adj.dir === "credit" ? t.admin.payments.credit : t.admin.payments.debit} — ${adj.reason || "-"}`,
-        notes: adj.reason
+        description: `${verb} — ${reason}`,
+        notes: reason
       });
+      logAdminAction("wallet.adjust", { targetType: "profiles", targetId: participant.id, details: `${adj.dir} ${Math.abs(amt)} — ${reason}` });
       toast.success(d.adjusted);
       setAdj({ dir: "credit", amount: "", reason: "" });
       load(); onUpdate?.();
@@ -271,11 +287,11 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
                       <Input type="number" min="0" step="0.01" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} className="mt-1" />
                     </div>
                     <div>
-                      <Label>{d.reason}</Label>
-                      <Input value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} className="mt-1" />
+                      <Label>{d.reason} *</Label>
+                      <Input required value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} className="mt-1" />
                     </div>
                   </div>
-                  <Button onClick={applyAdjustment} disabled={busyAdj} className="w-full gap-1.5">{busyAdj ? d.applying : d.apply}</Button>
+                  <Button onClick={applyAdjustment} disabled={busyAdj || !adj.amount || !adj.reason.trim()} className="w-full gap-1.5">{busyAdj ? d.applying : d.apply}</Button>
                 </div>
               </Section>
             </TabsContent>

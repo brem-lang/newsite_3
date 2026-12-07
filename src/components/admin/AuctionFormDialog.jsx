@@ -11,12 +11,23 @@ import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
 import ImagePicker from "@/components/admin/ImagePicker";
 import { useDiscardGuard } from "@/components/admin/ConfirmDialog";
+import { logAdminAction } from "@/lib/adminAudit";
 import SelectField from "@/components/ui/select-field";
 import { allowedStatuses, actionFor, runLifecycle, LOCKED_WHILE_LIVE } from "@/lib/auctionLifecycle";
 import AuctionHistory from "@/components/admin/AuctionHistory";
 import { useAuctionTaxonomy } from "@/lib/queries/config";
 
-const inputCls = "w-full rounded-lg border border-accent/20 bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
+/** Audit diff: numbers and timestamps compare by value, not by string form. */
+function sameValue(a, b) {
+  if ((a ?? "") === "" && (b ?? "") === "") return true;
+  if (typeof b === "number") return Number(a) === b;
+  if (typeof a === "string" && typeof b === "string" && /^\d{4}-\d\d-\d\dT/.test(a) && /^\d{4}-\d\d-\d\dT/.test(b)) {
+    return Date.parse(a) === Date.parse(b);
+  }
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+const inputCls ="w-full rounded-lg border border-accent/20 bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 
 function Section({ title, children }) {
   return (
@@ -182,6 +193,20 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         payload.current_price = payload.start_price;
         payload.subscriber_ids = [];
         id = (await base44.entities.Auction.create(payload))?.id;
+      }
+      if (id) {
+        // Key settings on create; only the changed fields on edit.
+        const changed = isEdit
+          ? Object.fromEntries(Object.entries(payload).filter(([k, v]) => !sameValue(auction[k], v)))
+          : {
+              entry_fee: payload.entry_fee, start_price: payload.start_price, bid_increment: payload.bid_increment,
+              duration_minutes: payload.duration_minutes, max_subscribers: payload.max_subscribers, mode: payload.mode,
+            };
+        if (!isEdit || Object.keys(changed).length) {
+          logAdminAction(isEdit ? "auction.updated" : "auction.created", {
+            targetType: "auction", targetId: id, details: { title: payload.title ?? auction?.title, ...changed },
+          });
+        }
       }
       // A changed status runs its lifecycle action (Start, End now, Relaunch, Archive).
       const action = actionFor(storedStatus, form.status);

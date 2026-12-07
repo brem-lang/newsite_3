@@ -81,7 +81,7 @@ export default function AdminAuctions() {
     if (!(await askConfirm({ title: t.admin.confirm.deleteAuction, description: t.admin.confirm.cannotUndo, confirmLabel: t.admin.confirm.delete, destructive: true }))) return;
     try {
       await base44.entities.Auction.delete(auction.id);
-      logAdminAction("auction.delete", { targetType: "auctions", targetId: auction.id, details: auction.title });
+      logAdminAction("auction.delete", { targetType: "auction", targetId: auction.id, details: auction.title });
       toast.success(t.admin.deleted);
       load();
     } catch (e) {
@@ -113,10 +113,10 @@ export default function AdminAuctions() {
     try {
       await Promise.all([...patches].map(([id, patch]) => base44.entities.Auction.update(id, patch)));
       if (star) {
-        logAdminAction("auction.feature", { targetType: "auctions", targetId: star.id, details: star.title });
+        logAdminAction("auction.feature", { targetType: "auction", targetId: star.id, details: star.title });
         toast.success(t.admin.featuredOn);
       } else if (unstar) {
-        logAdminAction("auction.unfeature", { targetType: "auctions", targetId: unstar.id, details: unstar.title });
+        logAdminAction("auction.unfeature", { targetType: "auction", targetId: unstar.id, details: unstar.title });
         toast.success(t.admin.featuredOff);
       }
     } catch (e) {
@@ -145,7 +145,7 @@ export default function AdminAuctions() {
     const reordered = featuredList.filter((a) => a.id !== auction.id);
     reordered.splice(target - 1, 0, auction);
     await saveFeatured(reordered);
-    logAdminAction("auction.reorder", { targetType: "auctions", targetId: auction.id, details: `${auction.title} → #${target}` });
+    logAdminAction("auction.reorder", { targetType: "auction", targetId: auction.id, details: `${auction.title} → #${target}` });
   };
 
   const openNew = () => { setEditing(null); setDialogOpen(true); };

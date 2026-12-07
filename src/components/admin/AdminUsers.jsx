@@ -9,7 +9,7 @@ import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { logAdminAction } from "@/lib/adminAudit";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
-import { useDiscardGuard } from "@/components/admin/ConfirmDialog";
+import { useConfirm, useDiscardGuard } from "@/components/admin/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -56,6 +56,7 @@ export default function AdminUsers() {
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState(null);
   const contactGuard = useDiscardGuard(!!contact);
+  const confirm = useConfirm();
   const [msg, setMsg] = useState({ subject: "", body: "" });
   const [phoneEdit, setPhoneEdit] = useState(null);
   const [phoneValue, setPhoneValue] = useState("");
@@ -170,6 +171,15 @@ export default function AdminUsers() {
   const applyAdjustment = async () => {
     const amount = parseFloat(balanceForm.amount);
     if (!balanceUser || !amount || amount <= 0) { toast.error("Enter a valid amount"); return; }
+    const reason = balanceForm.note.trim();
+    if (!reason) { toast.error("Enter a reason for this adjustment"); return; }
+    const ok = await confirm({
+      title: `${balanceForm.dir === "credit" ? "Credit" : "Debit"} $${amount.toFixed(2)}?`,
+      description: `${balanceUser.full_name || balanceUser.email}: ${balanceForm.dir === "credit" ? "add" : "deduct"} $${amount.toFixed(2)}. Reason: ${reason}`,
+      confirmLabel: balanceForm.dir === "credit" ? "Credit" : "Debit",
+      destructive: balanceForm.dir === "debit",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       const signed = balanceForm.dir === "credit" ? amount : -amount;
@@ -411,8 +421,8 @@ export default function AdminUsers() {
                 <Input id="user-f6" type="number" min="0" step="0.01" value={balanceForm.amount} onChange={(e) => setBalanceForm({ ...balanceForm, amount: e.target.value })} className="mt-1" />
               </div>
               <div>
-                <Label htmlFor="user-f7">{"Reason"}</Label>
-                <Input id="user-f7" value={balanceForm.note} onChange={(e) => setBalanceForm({ ...balanceForm, note: e.target.value })} className="mt-1" />
+                <Label htmlFor="user-f7">{"Reason *"}</Label>
+                <Input id="user-f7" required value={balanceForm.note} onChange={(e) => setBalanceForm({ ...balanceForm, note: e.target.value })} className="mt-1" />
               </div>
             </div>
             <DialogFooter>

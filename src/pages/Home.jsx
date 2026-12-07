@@ -62,7 +62,7 @@ export default function Home() {
       <main className="flex-1">
         <SiteHero auctions={auctions} loading={loading} authed={authed} content={content} contentLoading={contentLoading} />
         <HomeStats liveCount={liveCount} seatsFilled={seatsFilled} topBid={topBid} />
-        <AuctionsGrid auctions={auctions} loading={loading} />
+        <AuctionsGrid auctions={auctions} loading={loading} authed={authed} />
         <HowItWorks />
         <AboutBlock />
       </main>

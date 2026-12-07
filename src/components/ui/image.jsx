@@ -11,17 +11,22 @@ import {
   parseWixMediaUrl,
 } from "./image-helpers"
 
-// Shown for a missing or broken image: a faint picture icon on a transparent
-// 4:3 canvas, so the container's own background (bg-muted / bg-card) shows
-// through and it suits any theme. Inline, so it never costs a request or
-// fails itself. (Was a Wix stock graphic that looked like template content.)
+// Shown for a missing or broken image (e.g. an auction saved without a photo):
+// the BidKita gavel badge and wordmark on a transparent 4:3 canvas, so the
+// container's own background (bg-muted / bg-card) shows through and it suits
+// any theme. Content sits in the middle band, so 16:9 card crops keep it whole.
+// Inline, so it never costs a request or fails itself.
 const FALLBACK_IMAGE_URL =
   "data:image/svg+xml," +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">' +
-      '<g transform="translate(176 126)" fill="none" stroke="#94a3b8" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
-      '<rect x="2" y="2" width="44" height="44" rx="6"/><circle cx="16" cy="16" r="4"/><path d="m46 32-10-10-24 24"/>' +
-      "</g></svg>"
+      '<rect x="172" y="98" width="56" height="56" rx="13" fill="#1d4ed8"/>' +
+      '<g transform="translate(182 108) scale(1.5)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="m14.5 12.5-8 8a2.119 2.119 0 1 1-3-3l8-8"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/>' +
+      "</g>" +
+      '<text x="200" y="184" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="20" font-weight="700" fill="#64748b">BidKita</text>' +
+      '<text x="200" y="204" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="12" fill="#94a3b8">Photo coming soon</text>' +
+      "</svg>"
   )
 
 const ImageWrapper = React.forwardRef(({ aspectRatio, className, style, children }, ref) => (

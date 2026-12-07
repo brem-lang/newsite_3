@@ -109,7 +109,7 @@ export default function SpotlightHero({ auction, userId, compact = false, liveLa
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
-          {!live ? <p className="mt-1.5 text-[11px] text-muted-foreground">{d.startsWhenFull}</p> : null}
+          {!live ? <p className="mt-1.5 text-[11px] text-muted-foreground">{d.startsOnFirstJoin}</p> : null}
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">

@@ -18,6 +18,7 @@ import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import SelectField from "@/components/ui/select-field";
+import { formatDateTime } from "@/lib/format";
 
 const DEFAULT_PAGE_SIZE = 25;
 const DEFAULT_SORT = "-created_date";
@@ -246,10 +247,12 @@ export default function AdminCrudTable({ entity, title, subtitle, addLabel, empt
                       <td key={f.key} className="px-3 py-2 align-top max-w-xs">
                         {f.type === "boolean" ? (
                           <span className={r[f.key] ? "text-success" : "text-muted-foreground"}>{r[f.key] ? "Yes" : "No"}</span>
+                        ) : f.type === "datetime" ? (
+                          <span className="whitespace-nowrap tabular-nums">{r[f.key] ? formatDateTime(r[f.key]) : "—"}</span>
                         ) : f.type === "select" ? (
                           L((f.options.find((o) => o.value === r[f.key])?.label) || r[f.key])
                         ) : (
-                          <span className="line-clamp-2">{String(r[f.key] ?? "")}</span>
+                          <span className="line-clamp-2" title={String(r[f.key] ?? "")}>{String(r[f.key] ?? "")}</span>
                         )}
                       </td>
                     ))}

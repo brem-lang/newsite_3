@@ -18,6 +18,7 @@ import BottomSheet from "@/components/ui/bottom-sheet";
 import useSwipe from "@/lib/useSwipe";
 import { Money } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import Leaderboard from "@/components/auction/Leaderboard";
 import SealedBidPanel from "@/components/auction/SealedBidPanel";
 import BidPaceMeter from "@/components/auction/BidPaceMeter";
@@ -188,7 +189,17 @@ export default function MobileAuctionDetail({
 
   const requestBid = () => {
     setPlaced(false);
-    setConfirmAmount(Number(bidAmount || nextBid));
+    if (!sealed && auction?.highest_bidder_id && auction.highest_bidder_id === user?.id) {
+      toast.info(t.auction.alreadyTop);
+      return;
+    }
+    const amount = Number(bidAmount);
+    // Never swap a too-low or empty amount for the minimum: say so instead.
+    if (!sealed && (!amount || amount < nextBid)) {
+      toast.error(t.auction.tooLowMin.replace("{min}", `${symbol || "$"}${Number(nextBid).toFixed(2)}`));
+      return;
+    }
+    setConfirmAmount(amount);
   };
   const confirmBid = async () => {
     const res = await onBid?.();
@@ -413,14 +424,14 @@ export default function MobileAuctionDetail({
               </Button>
               <p className="text-[10px] text-muted-foreground text-center">
                 {seatsLeft > 0
-                  ? <>{status === "open" && <>{t.auction.startsWhenFull} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
+                  ? <>{status === "open" && <>{t.auction.startsOnFirstJoin} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
                   : t.auction.seatsTargetMet}
               </p>
             </div>
           )}
 
           {subscribed && status === "open" && (
-            <div className="rounded-xl bg-card border border-border p-3 text-center text-[13px] text-muted-foreground">{t.auction.startsWhenFull}</div>
+            <div className="rounded-xl bg-card border border-border p-3 text-center text-[13px] text-muted-foreground">{t.auction.startsOnFirstJoin}</div>
           )}
 
           {/* One clean activity section; the full history expands naturally. */}
@@ -522,7 +533,7 @@ export default function MobileAuctionDetail({
                     disabled={actionLoading}
                     className="gold-button h-13 min-h-[52px] w-full gap-2 rounded-2xl text-[15px] font-bold shadow-md active:scale-[0.98]"
                   >
-                    {actionLoading ? t.auction.bidding : <span className="flex items-center gap-2"><Zap className="w-4 h-4" />{t.auction.placeBid} · <Money amount={Number(bidAmount || nextBid)} /></span>}
+                    {actionLoading ? t.auction.bidding : <span className="flex items-center gap-2"><Zap className="w-4 h-4" />{t.auction.placeBid} · <Money amount={Number(bidAmount) || 0} /></span>}
                   </Button>
                   <div className="flex items-center gap-2">
                     <label className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0"><Zap className="w-3 h-3 text-foreground" />{t.auction.maxBid}</label>

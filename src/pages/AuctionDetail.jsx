@@ -31,6 +31,7 @@ import WinnerClaim from "@/components/auction/WinnerClaim";
 import WinnerAnnouncement, { ParticipantQuota } from "@/components/auction/WinnerAnnouncement";
 import AuctionTimeline from "@/components/auction/AuctionTimeline";
 import MobileAuctionDetail from "@/components/auction/MobileAuctionDetail";
+import JoinConfirmDialog from "@/components/auction/JoinConfirmDialog";
 
 const route = getRouteApi("/_app/auction/$id");
 
@@ -60,6 +61,7 @@ export default function AuctionDetail() {
   const [maxBid, setMaxBid] = useState(0);
   const [watched, setWatched] = useState(false);
   const [outbid, setOutbid] = useState(false);
+  const [joinConfirm, setJoinConfirm] = useState(false);
   const prevHighest = useRef(null);
   const autoGuard = useRef(null);
   const pendingBidKey = useRef(null);
@@ -93,7 +95,11 @@ export default function AuctionDetail() {
   const subscribed = auction && isSubscribed(auction, user?.id);
   const sealed = isClosestMode(auction);
   const nextBid = auction ? (auction.current_price || auction.start_price) + auction.bid_increment : 0;
-  useEffect(() => { if (!sealed) setBidAmount(nextBid); }, [nextBid, sealed]);
+  // The field follows the minimum until the member types or picks an amount;
+  // a typed amount is never silently raised (it is rejected as too low instead).
+  const bidTyped = useRef(false);
+  const editBidAmount = (v) => { bidTyped.current = true; setBidAmount(v); };
+  useEffect(() => { if (!sealed && !bidTyped.current) setBidAmount(nextBid); }, [nextBid, sealed]);
   const filled = auction?.subscriber_ids?.length || 0;
   const seatsLeft = auction ? Math.max(0, closeQuota(auction) - filled) : 0;
   const totalMs = auction ? auction.duration_minutes * 60000 : 0;
@@ -129,6 +135,13 @@ export default function AuctionDetail() {
       });
       return;
     }
+    // A free entry needs no money confirmation.
+    if (Number(auction.entry_fee) > 0) { setJoinConfirm(true); return; }
+    await doJoin();
+  };
+
+  const doJoin = async () => {
+    setJoinConfirm(false);
     try {
       // Wallet, room and "my auctions" caches refresh in the mutation's onSuccess.
       const res = await actions.join.mutateAsync();
@@ -178,11 +191,19 @@ export default function AuctionDetail() {
     if (!subscribed) return false;
     // A submit already in flight is never duplicated by another tap.
     if (hittingBid.current && actionLoading) return false;
+    // D-11: the leader waits until someone outbids them (the server refuses too).
+    if (!sealed && auction?.highest_bidder_id && auction.highest_bidder_id === user?.id) {
+      if (!isAuto) toast.info(t.auction.alreadyTop);
+      return false;
+    }
     const amt = Number(amount ?? bidAmount);
     if (sealed) {
       const bad = validClosestAmount(auction, amt);
       if (bad) { toast.error(t.auction[bad]); return false; }
-    } else if (!amt || amt < nextBid) { if (!isAuto) toast.error(t.auction.tooLow); return false; }
+    } else if (!amt || amt < nextBid) {
+      if (!isAuto) toast.error(t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`));
+      return false;
+    }
     // A bid is a promise, not a payment: the wallet is never required to cover
     // the bid amount. Money is only needed for a per-bid fee or for extra bids
     // beyond the free quota, and the server checks that.
@@ -267,6 +288,9 @@ export default function AuctionDetail() {
 
       }
       setOutbid(false);
+      // Accepted: the field goes back to tracking the new minimum.
+      bidTyped.current = false;
+      if (!sealed) setBidAmount(Number((amt + Number(auction.bid_increment || 0)).toFixed(2)));
       if (sealed) {
         refreshWallet();
         setBidAmount("");
@@ -316,7 +340,8 @@ export default function AuctionDetail() {
     not_live: t.auction.notLive,
     not_subscribed: t.auction.notSubscribed,
     verification_pending: t.auction.needVerification,
-    tooLow: t.auction.tooLow,
+    tooLow: t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`),
+    already_top: t.auction.alreadyTop,
     number_burned: t.auction.errNumberBurned,
     
     quota_reached: (t.auction.errQuotaReached || "You have used all your numbers for this round.").replace("{quota}", String(auction?.bids_per_participant ?? 5)),
@@ -367,8 +392,22 @@ export default function AuctionDetail() {
   }[status];
   const statusLabel = { open: t.auction.statusOpen, live: t.auction.statusLive, ended: t.auction.statusEnded }[status];
 
+  const joinDialog = (
+    <JoinConfirmDialog
+      open={joinConfirm}
+      onOpenChange={setJoinConfirm}
+      fee={auction.entry_fee}
+      balance={balance}
+      symbol={symbol}
+      title={auction.title}
+      onConfirm={doJoin}
+    />
+  );
+
   if (isMobile) {
     return (
+      <>
+      {joinDialog}
       <MobileAuctionDetail
         auction={auction}
         bids={bids}
@@ -377,7 +416,7 @@ export default function AuctionDetail() {
         totalMs={totalMs}
         nextBid={nextBid}
         bidAmount={bidAmount}
-        setBidAmount={setBidAmount}
+        setBidAmount={editBidAmount}
         maxBid={maxBid}
         setMaxBid={setMaxBid}
         onBid={() => placeBid()}
@@ -402,6 +441,7 @@ export default function AuctionDetail() {
         dir={dir}
         onRefresh={refreshAll}
       />
+      </>
     );
   }
 
@@ -478,7 +518,7 @@ export default function AuctionDetail() {
               </Button>
               <p className="text-xs text-muted-foreground text-center">
                 {seatsLeft > 0
-                  ? <>{status === "open" && <>{t.auction.startsWhenFull} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
+                  ? <>{status === "open" && <>{t.auction.startsOnFirstJoin} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
                   : t.auction.seatsTargetMet}
               </p>
             </div>
@@ -490,7 +530,7 @@ export default function AuctionDetail() {
 
           {subscribed && status === "open" && (
             <div className="rounded-xl border border-border bg-card p-5 text-center text-sm text-muted-foreground">
-              {t.auction.startsWhenFull}
+              {t.auction.startsOnFirstJoin}
             </div>
           )}
 
@@ -502,7 +542,7 @@ export default function AuctionDetail() {
                   auction={auction}
                   bidState={bidState}
                   bidAmount={bidAmount}
-                  setBidAmount={setBidAmount}
+                  setBidAmount={editBidAmount}
                   onBid={() => placeBid()}
                   actionLoading={actionLoading}
                   symbol={symbol}
@@ -517,7 +557,7 @@ export default function AuctionDetail() {
                 nextBid={nextBid}
                 bidIncrement={auction.bid_increment}
                 bidAmount={bidAmount}
-                setBidAmount={setBidAmount}
+                setBidAmount={editBidAmount}
                 onBid={() => placeBid()}
                 actionLoading={actionLoading}
                 maxBid={maxBid}
@@ -559,11 +599,12 @@ export default function AuctionDetail() {
               <Money amount={auction.current_price} className="font-display text-xl font-extrabold text-primary truncate" codeClassName="text-primary/60" />
             </div>
             <Button onClick={() => placeBid(nextBid)} disabled={actionLoading} className="gold-button h-11 px-6 font-bold gap-2 shrink-0">
-              {actionLoading ? t.auction.bidding : <span className="flex items-center gap-2"><Zap className="w-4 h-4" />{t.auction.placeBid} · <Money amount={nextBid} /></span>}
+              {actionLoading ? t.auction.bidding : <span className="flex items-center gap-2"><Zap className="w-4 h-4" />{t.auction.bidMinimum} · <Money amount={nextBid} /></span>}
             </Button>
           </div>
         </div>
       )}
+      {joinDialog}
     </div>
   );
 }

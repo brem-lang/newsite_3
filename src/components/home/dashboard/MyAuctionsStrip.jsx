@@ -106,7 +106,7 @@ export default function MyAuctionsStrip({ items = [] }) {
                     ? `${t.auction.yourBid}: ${t.common.currency}${Number(myBid).toFixed(2)}`
                     : live
                       ? d.noBidYet
-                      : d.startsWhenFull}
+                      : d.startsOnFirstJoin}
                 </p>
               </div>
             </Link>
