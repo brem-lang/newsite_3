@@ -49,7 +49,11 @@ Also from the test cases:
 | D-11 | Migration `20261206000000_qa_fixes.sql`: `place_ascending_bid` returns `already_top` when the caller is the leader. The UI blocks early with "You already hold the top bid". Sealed mode is unaffected. |
 | FT-03 | Same migration: `NOT VALID` check constraints on `auctions` (entry_fee ≥ 0, start_price ≥ 0, bid_increment ≥ 0.01, duration ≥ 1 min, seats ≥ 1, bid_fee ≥ 0). |
 
-**Still open:** D-04 (hydration, needs a dev-build repro), D-12 (CSP + JWT expiry, a host/GoTrue config change), D-03 symbol cleanup (optional), and the activity log date-range filter.
+**Done 2026-12-07 (deployed, checked headless on every public page: no #418, no CSP violation):**
+- D-04: the shell is prerendered for `/` but served on every URL, and each route's first render (its own pending screen) differed from it, so #418 fired on every page except `/` and `/admin`. `__root.tsx` now renders the same `AppShellSkeleton` for the shell and the first client render, then the routes.
+- D-12 (mitigation): `scripts/csp.mjs` runs after `vite build` and adds a CSP `<meta>` to the shell, hashing TanStack's inline bootstrap script per build (NUL characters hashed as U+FFFD, as the browser does). Allows Cloudflare's analytics beacon. Fixed headers (X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS) are in `public_html/.htaccess` (not in the repo). Owner decisions: keep `JWT_EXPIRY=3600`; customer sessions 7 days idle / 30 days max (GoTrue env, applied separately). httpOnly cookie sessions stay out of scope (needs a server-side auth proxy).
+
+**Still open:** D-03 symbol cleanup (optional) and the activity log date-range filter.
 
 **Deploy order:** run `20261206000000_qa_fixes.sql`, then deploy the front end. The edge function needs no change, because it passes `already_top` through.
 

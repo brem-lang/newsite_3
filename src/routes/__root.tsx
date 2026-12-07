@@ -8,7 +8,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { type ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { LazyMotion } from "framer-motion";
 
 import appCss from "../styles.css?url";
@@ -23,6 +23,17 @@ import SplashScreen from "@/components/SplashScreen";
 import OnboardingScreen from "@/components/OnboardingScreen";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "sonner";
+import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
+
+// False while prerendering the shell and during the first (hydrating) client
+// render, true afterwards.
+const noSubscribe = () => () => {};
+const useHydrated = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 
 function NotFoundComponent() {
   return (
@@ -151,6 +162,12 @@ const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => m
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // D-04: Apache serves the one shell, prerendered for "/", on every URL. If the
+  // first client render showed the page (or that route's own pending screen),
+  // it would not match the shell and React would throw #418 and rebuild the
+  // tree. So the shell and the first client render are always the same splash,
+  // and the routes render right after hydration.
+  const hydrated = useHydrated();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -164,7 +181,7 @@ function RootComponent() {
             <SplashScreen />
             <OnboardingScreen />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
+            {hydrated ? <Outlet /> : <AppShellSkeleton />}
           </CurrencyProvider>
         </I18nProvider>
       </AuthProvider>
