@@ -618,7 +618,7 @@ const auth = {
   async logout(redirectTo?: string) {
     invalidateProfileCache();
     markCustomerSignOut();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     if (redirectTo) window.location.href = redirectTo;
     return { ok: true };
   },
@@ -671,7 +671,7 @@ const adminAuth = {
   },
   async logout() {
     adminSignOutAt = Date.now();
-    await supabaseAdmin.auth.signOut();
+    await supabaseAdmin.auth.signOut({ scope: "local" });
     return { ok: true };
   },
 };
@@ -701,7 +701,10 @@ const functions = {
     // 401 = the server no longer accepts this session. Try one refresh; if the
     // auth server refuses it too, the session is over: sign out locally so the
     // app shows "session expired" instead of a generic error.
-    if (error && error.context?.status === 401 && (await hasSession(client))) {
+    // The function always answers HTTP 200 with the real status in the body
+    // ({ data, status }), so a 401 shows up there, not as an HTTP error.
+    const rejected = (e: Row, d: Row) => e?.context?.status === 401 || (!e && d?.status === 401);
+    if (rejected(error, data) && (await hasSession(client))) {
       const { error: refreshError } = await client.auth.refreshSession();
       if (!refreshError) {
         ({ data, error } = await call());
