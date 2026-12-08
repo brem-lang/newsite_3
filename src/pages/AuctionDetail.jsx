@@ -8,7 +8,7 @@ import { Users, Clock, TrendingUp, ArrowLeft, AlertTriangle, Trophy, Zap } from 
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money } from "@/lib/currency";
-import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, closeQuota } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, closeQuota, startHint } from "@/lib/auction";
 import { useWallet } from "@/lib/useWallet";
 import { useNow, useRerenderAt } from "@/lib/useNow";
 import { Button } from "@/components/ui/button";
@@ -518,7 +518,7 @@ export default function AuctionDetail() {
               </Button>
               <p className="text-xs text-muted-foreground text-center">
                 {seatsLeft > 0
-                  ? <>{status === "open" && <>{t.auction.startsOnFirstJoin} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
+                  ? <>{status === "open" && <>{startHint(auction, { firstJoin: t.auction.startsOnFirstJoin, startsAt: t.auction.startsAt })} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
                   : t.auction.seatsTargetMet}
               </p>
             </div>
@@ -530,7 +530,7 @@ export default function AuctionDetail() {
 
           {subscribed && status === "open" && (
             <div className="rounded-xl border border-border bg-card p-5 text-center text-sm text-muted-foreground">
-              {t.auction.startsOnFirstJoin}
+              {startHint(auction, { firstJoin: t.auction.startsOnFirstJoin, startsAt: t.auction.startsAt })}
             </div>
           )}
 

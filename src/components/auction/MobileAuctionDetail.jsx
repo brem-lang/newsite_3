@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import Leaderboard from "@/components/auction/Leaderboard";
 import SealedBidPanel from "@/components/auction/SealedBidPanel";
 import BidPaceMeter from "@/components/auction/BidPaceMeter";
-import { isClosestMode } from "@/lib/auction";
+import { isClosestMode, startHint } from "@/lib/auction";
 import WinnerCelebration from "@/components/auction/WinnerCelebration";
 import WinnerClaim from "@/components/auction/WinnerClaim";
 import WinnerAnnouncement from "@/components/auction/WinnerAnnouncement";
@@ -424,14 +424,14 @@ export default function MobileAuctionDetail({
               </Button>
               <p className="text-[10px] text-muted-foreground text-center">
                 {seatsLeft > 0
-                  ? <>{status === "open" && <>{t.auction.startsOnFirstJoin} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
+                  ? <>{status === "open" && <>{startHint(auction, { firstJoin: t.auction.startsOnFirstJoin, startsAt: t.auction.startsAt })} · </>}{t.auction.seatsLeft.replace("{count}", seatsLeft)}</>
                   : t.auction.seatsTargetMet}
               </p>
             </div>
           )}
 
           {subscribed && status === "open" && (
-            <div className="rounded-xl bg-card border border-border p-3 text-center text-[13px] text-muted-foreground">{t.auction.startsOnFirstJoin}</div>
+            <div className="rounded-xl bg-card border border-border p-3 text-center text-[13px] text-muted-foreground">{startHint(auction, { firstJoin: t.auction.startsOnFirstJoin, startsAt: t.auction.startsAt })}</div>
           )}
 
           {/* One clean activity section; the full history expands naturally. */}

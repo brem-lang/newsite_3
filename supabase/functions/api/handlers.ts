@@ -340,13 +340,14 @@ async function ensureAuctionState(a: Row): Promise<Row> {
 
   const now = new Date();
 
-  // A round goes live as soon as the first participant joins (or its schedule
-  // hits) — no waiting for a quota of participants.
+  // A scheduled round goes live only at its scheduled time (early joiners
+  // wait). An unscheduled round goes live as soon as the first participant
+  // joins — no waiting for a quota of participants.
+  const scheduled = a["scheduled_start_time"] ? new Date(a["scheduled_start_time"]) : null;
   if (
     a["status"] === "open" &&
     !a["start_time"] &&
-    ((a["scheduled_start_time"] && now >= new Date(a["scheduled_start_time"])) ||
-      (a["subscriber_ids"]?.length || 0) >= 1)
+    (scheduled ? now >= scheduled : (a["subscriber_ids"]?.length || 0) >= 1)
   ) {
     const patch = {
       status: "live",
@@ -368,7 +369,7 @@ async function ensureAuctionState(a: Row): Promise<Row> {
       a = { ...a, ...patch };
       // No admin click: the schedule hit or the first participant joined.
       await logLifecycle("auction.started", a, "system", null, {
-        trigger: a["scheduled_start_time"] && now >= new Date(a["scheduled_start_time"]) ? "schedule" : "first_join",
+        trigger: scheduled ? "schedule" : "first_join",
       });
     }
   }

@@ -16,6 +16,7 @@ import SelectField from "@/components/ui/select-field";
 import { allowedStatuses, actionFor, runLifecycle, LOCKED_WHILE_LIVE } from "@/lib/auctionLifecycle";
 import AuctionHistory from "@/components/admin/AuctionHistory";
 import { useAuctionTaxonomy } from "@/lib/queries/config";
+import { DateTimePicker, toLocalInput, fromLocalInput } from "@/components/ui/date-time-picker";
 
 /** Audit diff: numbers and timestamps compare by value, not by string form. */
 function sameValue(a, b) {
@@ -88,7 +89,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         start_price: auction.start_price ?? 0,
         bid_increment: auction.bid_increment ?? 1, duration_hours: minutesToHours(auction.duration_minutes ?? 60),
         status: auction.status || "open",
-        scheduled_start_time: auction.scheduled_start_time ? auction.scheduled_start_time.slice(0, 16) : "",
+        scheduled_start_time: toLocalInput(auction.scheduled_start_time),
         mode: auction.mode || "highest",
         target_price: auction.target_price ?? 0,
         bid_fee: auction.bid_fee ?? 0,
@@ -166,7 +167,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         start_price: Number(form.start_price),
         bid_increment: Number(form.bid_increment),
         duration_minutes: hoursToMinutes(form.duration_hours),
-        scheduled_start_time: form.scheduled_start_time ? new Date(form.scheduled_start_time).toISOString() : null,
+        scheduled_start_time: fromLocalInput(form.scheduled_start_time),
         mode: form.mode,
         target_price: form.mode === "closest" ? Number(form.target_price) || 0 : null,
         bid_fee: form.mode === "closest" ? Math.max(0, effectiveBidFee) : 0,
@@ -375,7 +376,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
               <Field label={t.admin.fields.bidIncrement}><Input type="number" min="0.01" step="0.01" value={form.bid_increment} onChange={(e) => set("bid_increment", e.target.value)} /></Field>
               <Field label={t.admin.fields.durationMinutes}><Input type="number" min="0.25" step="any" value={form.duration_hours} onChange={(e) => set("duration_hours", e.target.value)} /></Field>
               </fieldset>
-              <Field label={t.admin.fields.scheduledStart}><Input type="datetime-local" value={form.scheduled_start_time} onChange={(e) => set("scheduled_start_time", e.target.value)} /></Field>
+              <Field label={t.admin.fields.scheduledStart}>
+                <DateTimePicker value={form.scheduled_start_time} onChange={(v) => set("scheduled_start_time", v)} disablePast defaultTime="12:00" placeholder={L.scheduleNone} />
+                <p className="mt-1 text-xs text-muted-foreground">{L.scheduleHint}</p>
+              </Field>
               <Field label={t.admin.fields.status}>
                 <SelectField value={form.status} onChange={(e) => set("status", e.target.value)} className={inputCls} disabled={statusOptions.length < 2}>
                   {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

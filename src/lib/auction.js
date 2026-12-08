@@ -205,3 +205,16 @@ export function displayPrice(auction, status) {
 export function displayPriceKey(auction, status) {
   return isClosestMode(auction) && status !== "ended" ? "sealedTarget" : "currentPrice";
 }
+
+/**
+ * When an open auction starts, for member-facing hints: "Starts 12 Dec, 01:00"
+ * for a scheduled auction (it waits for that time even after people join),
+ * otherwise the "starts on first join" text.
+ *   texts: { firstJoin, startsAt } where startsAt contains "{date}".
+ */
+export function startHint(auction, { firstJoin, startsAt }) {
+  const at = auction?.scheduled_start_time ? new Date(auction.scheduled_start_time) : null;
+  if (!at || Number.isNaN(at.getTime())) return firstJoin;
+  const date = at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (startsAt || "Starts {date}").replace("{date}", date);
+}
