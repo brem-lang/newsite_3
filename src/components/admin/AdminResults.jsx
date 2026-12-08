@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Trophy, Mail, MessageCircle, CheckCircle2, Users, Bell, Phone, Copy } from "lucide-react";
+import { Trophy, Mail, CheckCircle2, Users, Bell, Phone, Copy } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAdminPage, useAdminUserMap, useAdminUsersByIds, useAdminWinnerPaymentsByAuctions, winnerPaymentFor, winnerPaymentsByAuctionsQuery, adminPageQuery, firstPage, warmAdmin, warmLabels, isLabelLoading, isLookupLoading } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { sendEmail, sendWhatsApp, sendInApp } from "@/lib/messaging";
+import { sendEmail, sendInApp } from "@/lib/messaging";
 import AuctionBidsLog from "@/components/admin/AuctionBidsLog";
 
 import {
@@ -43,7 +43,7 @@ export default function AdminResults() {
   const table = useAdminPage("Auction", adminKeys.resultsPage, RESULTS, { initialPageSize: PAGE_SIZE });
   const { rows: ended, isPending: loading } = table;
   const load = () => table.refresh();
-  // Full winner profiles (email, phone, WhatsApp) for just this page.
+  // Full winner profiles (email, phone) for just this page.
   const users = useAdminUsersByIds(ended.map((a) => a.winner_id), "*");
   const bidders = useAdminUserMap(); // shared name lookup for the bid logs
   // Payment records decide "paid" (same as Winner payments and Fulfilment).
@@ -83,15 +83,11 @@ export default function AdminResults() {
         if (!msg.body.trim()) { toast.error(t.admin.results.message); return; }
         // Opens the auction when tapped in the winner's bell.
         await sendInApp(contact.winner, subject, msg.body.trim(), "info", { auction_id: contact.auction.id });
-      } else if (channel === "email") {
-        await sendEmail(contact.winner, subject, msg.body);
       } else {
-        await sendWhatsApp(contact.winner, subject, msg.body);
+        await sendEmail(contact.winner, subject, msg.body);
       }
       await base44.entities.Auction.update(contact.auction.id, { winner_notified: true });
-      toast.success(
-        channel === "inapp" ? t.admin.results.sentInApp : channel === "email" ? t.admin.results.sent : t.admin.broadcast.waNote
-      );
+      toast.success(channel === "inapp" ? t.admin.results.sentInApp : t.admin.results.sent);
       setContact(null);
       setMsg({ subject: "", body: "" });
       load();
@@ -204,7 +200,6 @@ export default function AdminResults() {
           </div>
           <DialogFooter className="flex gap-2">
             <DialogClose asChild><Button variant="outline">{t.admin.cancel}</Button></DialogClose>
-            <Button variant="outline" className="gap-2" onClick={() => send("whatsapp")} disabled={busy}><MessageCircle className="w-4 h-4" />{t.admin.broadcast.whatsapp}</Button>
             <Button variant="outline" className="gap-2" onClick={() => send("email")} disabled={busy}><Mail className="w-4 h-4" />{t.admin.results.send}</Button>
             <Button className="gap-2" onClick={() => send("inapp")} disabled={busy}><Bell className="w-4 h-4" />{busy ? t.admin.results.sending : t.admin.results.sendInApp}</Button>
           </DialogFooter>

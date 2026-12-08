@@ -197,6 +197,23 @@ const translations = {
       burnedSuggest: "That number is cancelled. The closest free number is {number}."
 
     },
+    results: {
+      title: "Auction results",
+      winner: "Winner",
+      noWinner: "No winner",
+      winningBid: "Winning bid",
+      allBids: "All bids",
+      empty: "No bids were placed",
+      cancelled: "Cancelled",
+      wallet: "Go to wallet",
+      payNow: "Complete payment",
+      amountDue: "Amount due",
+      target: "Target price",
+      back: "Back",
+      bidsCount: "Bids",
+      participants: "Participants",
+      you: "you"
+    },
     deposit: {
       title: "Add funds",
       step: "Step",
@@ -938,7 +955,7 @@ const translations = {
         noBids: "No bids",
         sendInApp: "Send in-app", sentInApp: "Message sent to the winner's notifications",
         phone: "Phone", email: "Email", notProvided: "Not provided", copy: "Copy", copied: "Copied",
-        contactHint: "In-app messages reach the winner now. Email and WhatsApp are only logged until those channels are connected."
+        contactHint: "In-app messages appear in the winner's notifications. Email goes to the address on their account."
       },
       broadcast: {
         title: "Broadcast center",

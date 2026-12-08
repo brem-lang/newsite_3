@@ -36,22 +36,7 @@ export default function AuctionResults() {
   const { data: payment = null } = useQuery(auctionQueries.winnerPayment(id));
   const names = bidState?.names || {};
 
-  const copy = {
-        title: "Auction results",
-        winner: "Winner",
-        noWinner: "No winner",
-        winningBid: "Winning bid",
-        allBids: "All bids",
-        empty: "No bids were placed",
-        cancelled: "Cancelled",
-        payout: "Wallet",
-        payNow: "Complete payment",
-        amountDue: "Amount due",
-        paid: "Paid",
-        target: "Target price",
-        back: "Back",
-        bidsCount: "Bids",
-      };
+  const copy = t.results;
 
   if (!loading && error) throw error;
   // The route loader waits for the auction and its bids; this only happens if
@@ -60,6 +45,10 @@ export default function AuctionResults() {
 
   const closest = isClosestMode(auction);
   const iWon = auction.winner_id && me?.id === auction.winner_id;
+  // Only the winner has something to pay; everyone else sees the turnout.
+  const myPayment = iWon ? payment : null;
+  const showPay = !!myPayment && myPayment.status !== "paid";
+  const participants = auction.subscriber_ids?.length || 0;
   const sorted = [...bids].sort((a, b) => {
     if (closest) {
       const target = Number(auction.target_price || 0);
@@ -121,26 +110,26 @@ export default function AuctionResults() {
               </p>
             </div>
             <div className="rounded-xl border border-accent/30 bg-accent/10 p-3">
-              <p className="text-[10px] font-bold uppercase text-accent">{payment ? copy.amountDue : copy.bidsCount}</p>
+              <p className="text-[10px] font-bold uppercase text-accent">{showPay ? copy.amountDue : copy.participants}</p>
               <p className="mt-1 font-display text-lg font-extrabold text-foreground tabular-nums">
-                {payment ? <Money amount={payment.amount} /> : bids.length}
+                {showPay ? <Money amount={myPayment.amount} /> : participants}
               </p>
             </div>
           </div>
 
-          {iWon && payment && payment.status !== "paid" ? (
+          {showPay ? (
             <Button asChild className="gold-button mt-3 h-12 w-full gap-2 rounded-xl font-bold">
-              <Link {...(payment.token ? { to: "/pay/$token", params: { token: payment.token } } : { to: "/wallet" })}>
+              <Link {...(myPayment.token ? { to: "/pay/$token", params: { token: myPayment.token } } : { to: "/wallet" })}>
                 <Receipt className="h-4 w-4" /> {copy.payNow}
               </Link>
             </Button>
+          ) : iWon ? (
+            <Button asChild variant="outline" className="cyan-button mt-3 h-11 w-full gap-2 rounded-xl font-bold">
+              <Link to="/wallet">
+                <Wallet className="h-4 w-4" /> {copy.wallet}
+              </Link>
+            </Button>
           ) : null}
-
-          <Button asChild variant="outline" className="cyan-button mt-2 h-11 w-full gap-2 rounded-xl font-bold">
-            <Link to="/wallet">
-              <Wallet className="h-4 w-4" /> {copy.payout}
-            </Link>
-          </Button>
         </div>
       </div>
 
@@ -167,7 +156,7 @@ export default function AuctionResults() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-bold text-foreground">
                       {maskName(b.user_id, names)}
-                      {b.user_id === me?.id ? <span className="ms-1 text-accent">({t.common?.you || "you"})</span> : null}
+                      {b.user_id === me?.id ? <span className="ms-1 text-accent">({copy.you})</span> : null}
                     </p>
                     <p className="text-[10px] text-muted-foreground">
                       {new Date(b.created_date).toLocaleString("en-GB")}

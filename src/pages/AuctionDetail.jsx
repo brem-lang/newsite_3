@@ -576,6 +576,14 @@ export default function AuctionDetail() {
           {status === "ended" && auction.winner_id === user?.id && (
             <WinnerClaim auction={auction} user={user} />
           )}
+
+          {status === "ended" && (
+            <Button asChild variant="outline" className="h-11 w-full gap-2 rounded-xl font-bold">
+              <Link to="/auction/$id/results" params={{ id: auction.id }}>
+                <Trophy className="h-4 w-4" /> {t.auction.results}
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
