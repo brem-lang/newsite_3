@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import Leaderboard from "@/components/auction/Leaderboard";
 import SealedBidPanel from "@/components/auction/SealedBidPanel";
 import BidPaceMeter from "@/components/auction/BidPaceMeter";
-import { isClosestMode, startHint } from "@/lib/auction";
+import { isClosestMode, startHint, validClosestAmount, maxOpenNumber, snapToStep, openNumbersQuota } from "@/lib/auction";
 import WinnerCelebration from "@/components/auction/WinnerCelebration";
 import WinnerClaim from "@/components/auction/WinnerClaim";
 import WinnerAnnouncement from "@/components/auction/WinnerAnnouncement";
@@ -120,15 +120,20 @@ function RoomCountdown({ auction, status, t }) {
   );
 }
 
-/** Overlapping bidder avatars, like the reference room header. */
-function BidderStack({ bids = [], names }) {
+/**
+ * Overlapping avatars of everyone holding a seat (so "+N" matches the seat
+ * count), with players who already bid first. The row keeps its height even
+ * when empty, so it never pushes the Bid now button down as it fills in.
+ */
+function BidderStack({ bids = [], participantIds = [], names }) {
   const seen = [];
   bids.forEach((b) => { if (b?.user_id && !seen.includes(b.user_id)) seen.push(b.user_id); });
+  participantIds.forEach((id) => { if (id && !seen.includes(id)) seen.push(id); });
   const shown = seen.slice(0, 3);
   const extra = Math.max(0, seen.length - shown.length);
-  if (!seen.length) return null;
+  if (!seen.length) return <div className="h-8" aria-hidden="true" />;
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex h-8 items-center gap-2">
       <div className="flex">
         {shown.map((id, i) => (
           <span
@@ -193,6 +198,19 @@ export default function MobileAuctionDetail({
       toast.info(t.auction.alreadyTop);
       return;
     }
+    if (sealed) {
+      // Check the number before the confirm screen, on the value that will
+      // actually be sent (rounded to whole cents).
+      const snapped = snapToStep(auction, bidAmount);
+      const bad = validClosestAmount(auction, snapped || bidAmount);
+      if (bad) {
+        toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol || "$"}${maxOpenNumber(auction).toFixed(2)}`));
+        return;
+      }
+      if (snapped !== String(bidAmount)) setBidAmount(snapped);
+      setConfirmAmount(Number(snapped));
+      return;
+    }
     const amount = Number(bidAmount);
     // Never swap a too-low or empty amount for the minimum: say so instead.
     if (!sealed && (!amount || amount < nextBid)) {
@@ -221,6 +239,8 @@ export default function MobileAuctionDetail({
   const bump = (d) => setBidAmount(Number((((bidAmount || nextBid) + d)).toFixed(2)));
 
   const showBidToggle = subscribed && (live || status === "open");
+  // Open Numbers: once every free and extra number is used there is nothing to bid.
+  const numbersUsedUp = sealed && !!bidState && openNumbersQuota(auction, bidState).reached;
   const showBoardToggle = showBidToggle;
 
   const closeQuota =
@@ -310,7 +330,7 @@ export default function MobileAuctionDetail({
           </div>
 
           <div className="mt-4 flex items-end justify-between gap-3">
-            <BidderStack bids={bids} names={bidState?.names} />
+            <BidderStack bids={bids} participantIds={auction.subscriber_ids || []} names={bidState?.names} />
             <div className="min-w-0 text-end">
               <p className="text-[10px] font-bold text-muted-foreground">
                 {sealed ? t.auction.sealedTarget : t.auction.topBid}
@@ -320,19 +340,21 @@ export default function MobileAuctionDetail({
                 className="mt-1 block truncate font-display text-[26px] font-extrabold leading-none text-primary drop-shadow-[0_0_12px_hsl(var(--primary)/0.25)]"
                 codeClassName="text-xs text-primary/60"
               />
-              <p className="mt-1 text-[10px] font-semibold text-muted-foreground">
-                {t.auction.bidIncrement} <span className="tabular-nums">{symbol}{Number(auction.bid_increment || 0)}</span>
-              </p>
+              {!sealed && (
+                <p className="mt-1 text-[10px] font-semibold text-muted-foreground">
+                  {t.auction.bidIncrement} <span className="tabular-nums">{symbol}{Number(auction.bid_increment || 0)}</span>
+                </p>
+              )}
             </div>
           </div>
 
           {showBidToggle && (
             <Button
               onClick={() => setBidOpen(true)}
-              disabled={!live}
+              disabled={!live || numbersUsedUp}
               className="gold-button mt-4 h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-md active:scale-[0.99]"
             >
-              <Zap className="h-4 w-4" /> {t.auction.bidNowCta}
+              <Zap className="h-4 w-4" /> {numbersUsedUp ? (t.auction.onAllUsed || "All your numbers are used") : t.auction.bidNowCta}
             </Button>
           )}
         </div>
@@ -341,7 +363,9 @@ export default function MobileAuctionDetail({
          <div className="native-panel mt-3 grid grid-cols-3 divide-x divide-border rounded-lg">
           <StatCell icon={Users} label={t.auction.seats} value={`${filled}/${auction.max_subscribers}`} />
           <StatCell icon={Clock} label={t.auction.duration} value={formatDuration(auction.duration_minutes, t)} />
-          <StatCell icon={TrendingUp} label={t.auction.bidIncrement} value={<>+<Money amount={auction.bid_increment} /></>} />
+          {sealed
+            ? <StatCell icon={TrendingUp} label={t.auction.onFreeNumbersStat || "Free numbers"} value={Math.max(1, Number(auction.bids_per_participant || 0))} />
+            : <StatCell icon={TrendingUp} label={t.auction.bidIncrement} value={<>+<Money amount={auction.bid_increment} /></>} />}
         </div>
 
         {subscribed && <MyBidsCard auction={auction} bidState={bidState} className="mt-3" />}

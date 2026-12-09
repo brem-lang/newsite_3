@@ -104,7 +104,9 @@ export default function OnboardingScreen() {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => dismiss("/")}
+          // Skip just closes the intro: the visitor stays on the sign-in or
+          // sign-up page they opened, with its returnTo link intact.
+          onClick={() => dismiss()}
           className="rounded-xl text-xs"
         >
           {copy.skip}
@@ -146,12 +148,12 @@ export default function OnboardingScreen() {
           {last ? (
             <>
               <Button asChild className="h-12 w-full gold-button text-base font-bold">
-                <Link to="/register" onClick={() => dismiss()}>
+                <Link to="/register" search={(prev) => prev} onClick={() => dismiss()}>
                   {copy.start}
                 </Link>
               </Button>
               <Button asChild variant="outline" className="h-12 w-full text-base font-semibold">
-                <Link to="/login" onClick={() => dismiss()}>
+                <Link to="/login" search={(prev) => prev} onClick={() => dismiss()}>
                   {copy.signin}
                 </Link>
               </Button>

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Flame, Users, Clock, ShieldCheck, Zap } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { heroCopy } from "@/lib/useContent";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, headlinePrice, headlinePriceLabel } from "@/lib/auction";
 import { isRunningAuction } from "@/lib/homeShowcase";
 import { Image } from "@/components/ui/image";
 import { Button } from "@/components/ui/button";
@@ -184,10 +184,10 @@ export function FeaturedHeroCard({ auction, preview = false }) {
         </h3>
         <div className="flex items-end justify-between">
           <div>
-            <p className="text-[11px] text-muted-foreground">{t.auction.currentPrice}</p>
+            <p className="text-[11px] text-muted-foreground">{t.auction[headlinePriceLabel(auction)]}</p>
             <p className="font-display text-2xl font-extrabold text-primary">
               {t.common.currency}
-              {auction.current_price?.toFixed(2) || "0.00"}
+              {headlinePrice(auction).toFixed(2)}
             </p>
           </div>
           <div className="text-end">

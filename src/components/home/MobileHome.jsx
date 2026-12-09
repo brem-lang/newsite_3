@@ -17,7 +17,7 @@ import { CategoryIcon } from "@/lib/categoryIcons";
 const NO_CATEGORIES = [];
 import { useI18n } from "@/lib/i18n";
 import { useHeroContent } from "@/lib/useContent";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, headlinePrice } from "@/lib/auction";
 import LiveCountdown from "@/components/auction/LiveCountdown";
 import { selectHomeAuctions } from "@/lib/homeShowcase";
 import { Image } from "@/components/ui/image";
@@ -271,7 +271,7 @@ export default function MobileHome({ auctions, loading, authed, userName, userId
                     <p className="mt-1.5 truncate text-[11px] font-extrabold">{auction.title}</p>
                     <div className="mt-1 flex items-center justify-between gap-1">
                       <p className="truncate text-[13px] font-extrabold text-primary tabular-nums">
-                        {t.common.currency}{Number(auction.current_price || 0).toFixed(0)}
+                        {t.common.currency}{headlinePrice(auction).toFixed(0)}
                       </p>
                       <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] font-bold text-accent">
                         <Users className="h-3 w-3" />{auction.subscriber_ids?.length || 0}

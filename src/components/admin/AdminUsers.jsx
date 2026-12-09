@@ -230,7 +230,9 @@ export default function AdminUsers() {
             const canManage = isSuper && !isSuperRow && !isSelf;
             return (
               <div key={u.id} className="rounded-2xl border border-border bg-card overflow-hidden">
-                <div className="flex items-center gap-3 p-4">
+                {/* On phones the role + action buttons drop to their own line, so the
+                    name and email keep the full width instead of shrinking to a letter. */}
+                <div className="flex flex-wrap items-center gap-3 p-4">
                   <div className="w-10 h-10 rounded-full bg-secondary grid place-items-center text-sm font-bold text-muted-foreground shrink-0">
                     {(u.full_name || u.email || "?").charAt(0).toUpperCase()}
                   </div>
@@ -251,7 +253,7 @@ export default function AdminUsers() {
                     </p>
                     <p className="text-xs text-muted-foreground truncate">{u.email}{u.phone ? ` · ${u.phone}` : ""}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">
                     <SelectField
                       value={u.staff_role || u.role}
                       onChange={(e) => changeRole(u, e.target.value)}
@@ -265,7 +267,7 @@ export default function AdminUsers() {
                         </option>
                       ))}
                     </SelectField>
-                    <div className="flex items-center gap-1 ms-1">
+                    <div className="flex flex-wrap items-center gap-1 ms-auto sm:ms-1">
                       {canEdit && <Button variant="ghost" size="icon" onClick={() => setPermsUser(u)} title={t.admin.permissions.title}><KeyRound className="w-4 h-4" /></Button>}
                       {canEdit && <Button variant="ghost" size="icon" onClick={() => setEditUser(u)} title={t.admin.users.edit}><Edit2 className="w-4 h-4" /></Button>}
                       {canEdit && <Button variant="ghost" size="icon" onClick={() => { setBalanceUser(u); setBalanceForm({ amount: "", note: "", dir: "credit" }); }} title={"Adjust balance"}><Wallet className="w-4 h-4 text-success" /></Button>}

@@ -56,7 +56,8 @@ export default function AuctionDetail() {
   const actions = useAuctionActions(id, user?.id);
   const qc = useQueryClient();
   const actionLoading = actions.join.isPending || actions.placeBid.isPending;
-  const [bidAmount, setBidAmount] = useState(0);
+  // Empty until the player types (or, in highest-bid mode, the next minimum fills it).
+  const [bidAmount, setBidAmount] = useState("");
   const [maxBid, setMaxBid] = useState(0);
   const [watched, setWatched] = useState(false);
   const [outbid, setOutbid] = useState(false);
@@ -98,7 +99,13 @@ export default function AuctionDetail() {
   // a typed amount is never silently raised (it is rejected as too low instead).
   const bidTyped = useRef(false);
   const editBidAmount = (v) => { bidTyped.current = true; setBidAmount(v); };
-  useEffect(() => { if (!sealed && !bidTyped.current) setBidAmount(nextBid); }, [nextBid, sealed]);
+  // Open Numbers starts empty: only highest-bid mode pre-fills the next minimum,
+  // and only once the auction (and so its mode) is known.
+  useEffect(() => {
+    if (!auction) return;
+    if (sealed) return;
+    if (!bidTyped.current) setBidAmount(nextBid);
+  }, [nextBid, sealed, !!auction]); // eslint-disable-line react-hooks/exhaustive-deps
   const filled = auction?.subscriber_ids?.length || 0;
   const seatsLeft = auction ? Math.max(0, closeQuota(auction) - filled) : 0;
   const totalMs = auction ? auction.duration_minutes * 60000 : 0;
@@ -147,7 +154,7 @@ export default function AuctionDetail() {
       if (res.data?.error) { toast.error(errorKey(res.data.error)); return; }
       toast.success(t.auction.subscribed);
     } catch (e) {
-      toast.error(e.message || "Error");
+      toast.error(errorKey(e?.message));
     }
   };
 
@@ -258,7 +265,12 @@ export default function AuctionDetail() {
           }
           return false;
         }
-        if (code.startsWith("number_burned") || code.startsWith("duplicate_own")) {
+        // Your own number again: not cancelled, just already yours.
+        if (code.startsWith("duplicate_own")) {
+          if (!isAuto) toast.error(t.auction.errDuplicateOwn || "You already submitted that number.");
+          return false;
+        }
+        if (code.startsWith("number_burned")) {
           loadBidState();
           if (!isAuto) suggestFreeNumber(amt, code);
           return false;
@@ -289,7 +301,7 @@ export default function AuctionDetail() {
       if (!isAuto) toast.success(`${symbol}${amt.toFixed(2)} ✓`);
       return true;
     } catch (e) {
-      toast.error(e.message || "Error");
+      toast.error(errorKey(e?.message));
       return false;
     } finally {
       hittingBid.current = false;
@@ -315,8 +327,24 @@ export default function AuctionDetail() {
       .replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`),
     bad_step: t.auction.errBadStep,
     insufficient_funds_for_fee: t.auction.insufficientBidFunds,
-    "Auction ended": t.auction.ended
-  })[code] || code;
+    "Auction ended": t.auction.ended,
+    account_suspended: t.auction.errAccountSuspended,
+    auction_not_joinable: t.auction.errNotJoinable,
+    not_found: t.auction.errAuctionNotFound,
+    permission_denied: t.auction.errPermission,
+    session_expired: t.auction.errSessionExpired,
+    no_target_price: t.auction.errNoTargetPrice,
+    insufficient_funds_for_bid: t.auction.insufficientBidFunds,
+  })[code] || friendlyFallback(code);
+
+  // Never show a raw server code or database message to a player: known
+  // codes are mapped above, anything else gets a plain generic message.
+  const friendlyFallback = (code) => {
+    const s = String(code || "");
+    const technical = !s || /^[a-z0-9]+(_[a-z0-9]+)+(:.*)?$/.test(s) || /^(Missing|Invalid|bid_failed|join_failed)\b/.test(s)
+      || /violat|constraint|relation|column|function|syntax|null value|duplicate key|PGRST|JWT|fetch/i.test(s);
+    return technical ? (t.auction.errGeneric || "Something went wrong. Please try again in a moment.") : s;
+  };
 
 
   const toggleWatch = async () => {
@@ -328,7 +356,7 @@ export default function AuctionDetail() {
       qc.setQueryData(accountKeys.me(), updated);
       setWatched(next.includes(id));
     } catch (e) {
-      toast.error(e.message || "Error");
+      toast.error(errorKey(e?.message));
     }
   };
 
@@ -454,7 +482,9 @@ export default function AuctionDetail() {
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-border">
               <Stat icon={Users} label={t.auction.seats} value={`${filled}/${auction.max_subscribers}`} color="text-accent" />
               <Stat icon={Clock} label={t.auction.duration} value={formatDuration(auction.duration_minutes, t)} color="text-primary" />
-              <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={`${symbol}${auction.bid_increment}`} color="text-success" />
+              {sealed
+                ? <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={`${symbol}${Number(auction.target_price || 0).toFixed(2)}`} color="text-success" />
+                : <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={`${symbol}${auction.bid_increment}`} color="text-success" />}
             </div>
             {subscribed && <MyBidsCard auction={auction} bidState={bidState} />}
           </div>

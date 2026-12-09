@@ -5,7 +5,7 @@ import PullToRefresh from "@/components/PullToRefresh";
 import { useI18n } from "@/lib/i18n";
 import { useContent } from "@/lib/useContent";
 import { useIsMobileView } from "@/lib/useIsMobileView";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, headlinePrice } from "@/lib/auction";
 import { isRunningAuction } from "@/lib/homeShowcase";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
@@ -36,7 +36,9 @@ export default function Home() {
   const running = auctions.filter(isRunningAuction);
   const liveCount = running.filter((a) => effectiveStatus(a) === "live").length;
   const seatsFilled = running.reduce((s, a) => s + (a.subscriber_ids?.length || 0), 0);
-  const topBid = running.reduce((m, a) => Math.max(m, a.current_price || 0), 0);
+  // Top prize: the selling price of Open Numbers auctions, the current price
+  // of highest-bid ones — the same figure the auction cards show.
+  const topBid = running.reduce((m, a) => Math.max(m, headlinePrice(a)), 0);
 
   if (isMobile) {
     return (

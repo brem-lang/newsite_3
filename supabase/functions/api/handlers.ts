@@ -1334,6 +1334,15 @@ async function requestRefund(user: Row, body: Payload) {
   if (!txn || txn["user_id"] !== user["id"]) return fail("not_found");
   if (txn["status"] !== "confirmed") return fail("not_confirmed");
 
+  // Refused while the auction is live, or when that charge was already paid
+  // back (for example by the automatic no-winner refund).
+  const { data: check, error: checkErr } = await admin.rpc("refund_wallet_charge", {
+    _txn_id: txnId,
+    _dry_run: true,
+  });
+  if (checkErr) return fail(checkErr.message || "refund_check_failed", 500);
+  if (!(check as Row)?.["ok"]) return fail(String((check as Row)?.["error"] || "not_refundable"));
+
   const { data: existing } = await admin
     .from("refund_requests")
     .select("id")
@@ -1722,6 +1731,19 @@ async function resolveRefund(_actor: Row, body: Payload) {
   if (!r) return fail("not_found", 404);
   if (r["status"] !== "pending") return fail("already_resolved");
 
+  if (body["decision"] !== "reject") {
+    // Check before claiming, so a refusal leaves the request pending for the
+    // admin to reject (or approve once the auction has ended).
+    const txn0 = await getRow("wallet_transactions", r["original_transaction_id"]);
+    if (!txn0 || txn0["user_id"] !== r["user_id"]) return fail("refund_transaction_mismatch", 409);
+    const { data: pre, error: preErr } = await admin.rpc("refund_wallet_charge", {
+      _txn_id: txn0["id"],
+      _dry_run: true,
+    });
+    if (preErr) return fail(preErr.message || "refund_check_failed", 500);
+    if (!(pre as Row)?.["ok"]) return fail(String((pre as Row)?.["error"] || "not_refundable"), 409);
+  }
+
   const patch: Row = { status: decision, admin_note: body["note"] || "" };
 
   // Claim the request first: only the caller that flips it away from
@@ -1739,29 +1761,22 @@ async function resolveRefund(_actor: Row, body: Payload) {
     const txn = await getRow("wallet_transactions", r["original_transaction_id"]);
     // The refunded charge must belong to the person being refunded.
     if (!txn || txn["user_id"] !== r["user_id"]) return fail("refund_transaction_mismatch", 409);
-    const credit = Math.abs(Number(txn["amount"] || 0));
-    if (!(credit > 0)) return fail("refund_amount_invalid", 409);
-    const { data: refundTx, error: refundErr } = await admin
-      .from("wallet_transactions")
-      .insert({
-        user_id: r["user_id"],
-        type: "refund",
-        amount: credit,
-        description: `Refund: ${txn["description"] || ""}`,
-        auction_id: txn["auction_id"] || null,
-        status: "confirmed",
-        // Unique per refunded charge, so the same charge can never be
-        // credited back twice.
-        provider_txn_id: `refund:${txn["id"]}`,
-      })
-      .select()
-      .single();
-    if (refundErr) {
-      if (String(refundErr.code) === "23505") return fail("already_refunded", 409);
-      return fail(refundErr.message || "write_failed", 500);
+    // Pays at most what is still unrefunded for that charge's auction round
+    // (the automatic no-winner refund counts), under the auction row lock.
+    // provider_txn_id `refund:<charge id>` stays unique per charge.
+    const { data: paid, error: refundErr } = await admin.rpc("refund_wallet_charge", {
+      _txn_id: txn["id"],
+      _dry_run: false,
+    });
+    const result = (paid as Row) || {};
+    if (refundErr || !result["ok"]) {
+      // Nothing was paid: put the request back so the admin can decide again.
+      await admin.from("refund_requests").update({ status: "pending", admin_note: r["admin_note"] ?? null }).eq("id", id);
+      if (refundErr) return fail(refundErr.message || "write_failed", 500);
+      return fail(String(result["error"] || "not_refundable"), 409);
     }
     await mustWrite(
-      admin.from("refund_requests").update({ refund_transaction_id: refundTx?.id ?? null }).eq("id", id),
+      admin.from("refund_requests").update({ refund_transaction_id: result["refund_id"] ?? null }).eq("id", id),
     );
   }
 

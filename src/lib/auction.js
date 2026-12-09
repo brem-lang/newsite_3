@@ -191,6 +191,21 @@ export function validClosestAmount(auction, amount) {
   return null;
 }
 
+/**
+ * The headline price for cards and stats. An Open Numbers auction has no
+ * running price (the lowest unique number only counts at the end), so it shows
+ * its selling price; a highest-bid auction shows its current price.
+ */
+export function headlinePrice(auction) {
+  if (!auction) return 0;
+  return Number((isClosestMode(auction) ? auction.target_price : auction.current_price) || 0);
+}
+
+/** Label key (t.auction.*) that goes with headlinePrice(). */
+export function headlinePriceLabel(auction) {
+  return isClosestMode(auction) ? "sealedTarget" : "currentPrice";
+}
+
 /** Highest number a player may submit: one cent below the selling price. */
 export function maxOpenNumber(auction) {
   const targetCents = Math.round(Number(auction?.target_price || 0) * 100);

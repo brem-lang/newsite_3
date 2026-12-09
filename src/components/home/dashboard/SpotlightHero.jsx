@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { Money } from "@/lib/currency";
 import { Image } from "@/components/ui/image";
 import LiveCountdown from "@/components/auction/LiveCountdown";
-import { effectiveStatus, startHint } from "@/lib/auction";
+import { effectiveStatus, startHint, headlinePrice, headlinePriceLabel } from "@/lib/auction";
 import { seatsOf, seatsLeftOf, fill } from "@/lib/homeHighlights";
 import { cn } from "@/lib/utils";
 
@@ -73,9 +73,9 @@ export default function SpotlightHero({ auction, userId, compact = false, liveLa
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-border bg-background/50 p-3 backdrop-blur-sm">
-            <p className="text-[10px] font-semibold text-muted-foreground">{t.auction.currentPrice}</p>
+            <p className="text-[10px] font-semibold text-muted-foreground">{t.auction[headlinePriceLabel(auction)]}</p>
             <p className="mt-1 font-display text-2xl font-extrabold leading-none text-primary tabular-nums">
-              <Money amount={auction.current_price} codeClassName="text-primary/60" />
+              <Money amount={headlinePrice(auction)} codeClassName="text-primary/60" />
             </p>
           </div>
           <div className="rounded-xl border border-border bg-background/50 p-3 backdrop-blur-sm">

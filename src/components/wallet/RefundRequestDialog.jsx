@@ -22,7 +22,13 @@ export default function RefundRequestDialog({ transaction, open, onOpenChange, o
         reason
       });
       if (res.data?.error) {
-        toast.error(res.data.error === "already_requested" ? t.refund.alreadyRequested : t.refund.notRefundable);
+        const code = res.data.error;
+        toast.error(
+          code === "already_requested" ? t.refund.alreadyRequested
+            : code === "auction_live" ? (t.refund.auctionLive || t.refund.notRefundable)
+            : code === "already_refunded" ? (t.refund.alreadyRefunded || t.refund.notRefundable)
+            : t.refund.notRefundable
+        );
         return;
       }
       toast.success(t.refund.requested);

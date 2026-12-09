@@ -23,13 +23,16 @@ const TYPE_META = (t) => ({
   winning_bid: { label: t.wallet.typeWinning, icon: Trophy, cls: "bg-accent/10 text-accent" },
   refund: { label: t.wallet.typeRefund, icon: RotateCcw, cls: "bg-accent/10 text-accent" },
   subscription: { label: t.wallet.typeSubscription, icon: Ticket, cls: "bg-primary/10 text-primary" },
-  adjustment: { label: t.wallet.typeTopup, icon: Plus, cls: "bg-muted text-muted-foreground" }
+  bid_fee: { label: t.wallet.typeBidFee || "Number fee", icon: Ticket, cls: "bg-primary/10 text-primary" },
+  bid_credits: { label: t.wallet.typeExtraNumber || "Extra number", icon: Ticket, cls: "bg-primary/10 text-primary" },
+  winner_payment: { label: t.wallet.typeWinnerPayment || t.wallet.typeWinning, icon: Trophy, cls: "bg-accent/10 text-accent" },
+  adjustment: { label: t.wallet.typeAdjustment || t.wallet.typeTopup, icon: Plus, cls: "bg-muted text-muted-foreground" }
 });
 
 export default function MobileWallet({
   user, balance, transactions, loading, methods, methodsLoading = false, selected, setSelected,
   amount, setAmount, quickAmounts, topupRate, topupProblem, currencies, currency, onCurrency, reference, setReference, onTopUp, submitting,
-  onReceipt, onRefund, requestedIds, onRefresh
+  onReceipt, onRefund, requestedIds, canRequestRefund, onRefresh
 }) {
   const { t, dir } = useI18n();
   const { symbol, code } = useCurrency();
@@ -285,10 +288,11 @@ export default function MobileWallet({
                       const meta = TYPE_META(t)[txn.type] || TYPE_META(t).adjustment;
                       const Icon = meta.icon;
                       const positive = (txn.amount || 0) >= 0;
-                      const canRefund =
-                        txn.status === "confirmed" &&
-                        (txn.type === "subscription" || txn.type === "winning_bid") &&
-                        !requestedIds.includes(txn.id);
+                      const canRefund = canRequestRefund
+                        ? canRequestRefund(txn)
+                        : txn.status === "confirmed" &&
+                          (txn.type === "subscription" || txn.type === "winning_bid") &&
+                          !requestedIds.includes(txn.id);
                       return (
                         <li key={txn.id} className="p-3">
                           <div className="flex items-center gap-2.5">

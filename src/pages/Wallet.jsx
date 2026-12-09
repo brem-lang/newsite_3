@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/AuthContext";
 import { useRefundRequests } from "@/lib/queries/wallet";
@@ -94,6 +95,32 @@ export default function Wallet() {
   const refreshRefunds = () => { refetchRefunds(); };
   const requestedIds = refundReqs.filter((r) => r.status === "pending").map((r) => r.original_transaction_id);
 
+  // Entry fees can only be refunded once the auction is no longer live, and not
+  // after the round was already refunded (e.g. the automatic no-winner refund).
+  // The server checks both again; this just hides a button that would fail.
+  const feeAuctionIds = useMemo(
+    () => [...new Set((transactions || []).filter((x) => x.type === "subscription" && x.auction_id).map((x) => x.auction_id))].sort(),
+    [transactions]
+  );
+  const { data: feeAuctions = EMPTY } = useQuery({
+    queryKey: ["walletFeeAuctions", feeAuctionIds],
+    queryFn: () => base44.entities.Auction.filterFields("id,status", { id: feeAuctionIds }),
+    enabled: feeAuctionIds.length > 0,
+    staleTime: 30_000,
+  });
+  const canRequestRefund = (txn) => {
+    if (txn.status !== "confirmed" || requestedIds.includes(txn.id)) return false;
+    if (txn.type === "winning_bid") return true;
+    if (txn.type !== "subscription") return false;
+    if (!txn.auction_id) return true;
+    const a = feeAuctions.find((x) => x.id === txn.auction_id);
+    if (!a || a.status === "live") return false;
+    const round = txn.auction_round ?? 1;
+    return !(transactions || []).some(
+      (x) => x.type === "refund" && x.status === "confirmed" && x.auction_id === txn.auction_id && (x.auction_round ?? 1) === round
+    );
+  };
+
   // Lock page scroll while the no-scroll mobile wallet console is shown.
   useEffect(() => {
     if (!isMobile) return;
@@ -182,6 +209,7 @@ export default function Wallet() {
           onReceipt={setReceiptTxn}
           onRefund={setRefundTxn}
           requestedIds={requestedIds}
+          canRequestRefund={canRequestRefund}
           onRefresh={refresh}
         />
         <RefundRequestDialog transaction={refundTxn} open={!!refundTxn} onOpenChange={(o) => !o && setRefundTxn(null)} onSubmitted={refreshRefunds} />
@@ -339,7 +367,16 @@ export default function Wallet() {
                     </div>
                     <div className="min-w-0">
                       <p className="font-medium text-sm flex items-center gap-2">
-                        {isTopup ? t.wallet.typeTopup : txn.type === "winning_bid" ? (t.wallet.typeWinning || t.auction.winner) : txn.type === "refund" ? t.wallet.typeRefund : t.wallet.typeSubscription}
+                        {({
+                          topup: t.wallet.typeTopup,
+                          winning_bid: t.wallet.typeWinning || t.auction.winner,
+                          winner_payment: t.wallet.typeWinnerPayment || t.wallet.typeWinning,
+                          refund: t.wallet.typeRefund,
+                          subscription: t.wallet.typeSubscription,
+                          bid_fee: t.wallet.typeBidFee || "Number fee",
+                          bid_credits: t.wallet.typeExtraNumber || "Extra number",
+                          adjustment: t.wallet.typeAdjustment || t.wallet.typeTopup,
+                        })[txn.type] || t.wallet.typeSubscription}
                         <StatusTag status={txn.status} t={t} />
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -350,7 +387,7 @@ export default function Wallet() {
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="flex items-center gap-1.5">
-                      {txn.status === "confirmed" && (txn.type === "subscription" || txn.type === "winning_bid") && !requestedIds.includes(txn.id) && (
+                      {canRequestRefund(txn) && (
                         <Button size="sm" variant="outline" onClick={() => setRefundTxn(txn)} className="gap-1.5 px-2 sm:px-3"><RotateCcw className="w-3.5 h-3.5" /><span className="hidden sm:inline">{t.refund.request}</span></Button>
                       )}
                       <Button size="sm" variant="ghost" onClick={() => setReceiptTxn(txn)} className="gap-1.5 px-2 sm:px-3"><Receipt className="w-3.5 h-3.5" /><span className="hidden sm:inline">{t.receipt.title}</span></Button>

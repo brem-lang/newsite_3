@@ -96,14 +96,28 @@ export default function SealedBidPanel({
 
       <div className="flex flex-col sm:flex-row gap-2">
         <Input
-          type="number"
+          type="text"
           inputMode="decimal"
-          min={step}
-          max={maxNumber || undefined}
-          step={step}
+          autoComplete="off"
           value={bidAmount}
           disabled={q.reached}
-          onChange={(e) => setBidAmount(e.target.value)}
+          // Plain digits and one decimal point only: no "1e2", no "-5", no
+          // "1,234" silently turning into another number.
+          onChange={(e) => {
+            const raw = e.target.value.replace(/[^\d.]/g, "");
+            const dot = raw.indexOf(".");
+            setBidAmount(dot === -1 ? raw : raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, ""));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !actionLoading && !q.reached) {
+              e.preventDefault();
+              // A value that needs rounding is rounded first and shown, so the
+              // player sees what a second Enter will submit.
+              const s = snapToStep(auction, e.currentTarget.value);
+              if (s && s !== e.currentTarget.value && Number(s) !== Number(e.currentTarget.value)) { setBidAmount(s); return; }
+              onBid?.();
+            }
+          }}
           onBlur={(e) => {
             const s = snapToStep(auction, e.target.value);
             if (s && s !== e.target.value) setBidAmount(s);

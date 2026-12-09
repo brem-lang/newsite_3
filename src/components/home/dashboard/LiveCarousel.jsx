@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Flame, Gavel, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Image } from "@/components/ui/image";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, headlinePrice, headlinePriceLabel } from "@/lib/auction";
 import LiveCountdown from "@/components/auction/LiveCountdown";
 
 /** Horizontal snap carousel of live/open auctions — app-store style shelf. */
@@ -59,9 +59,9 @@ export default function LiveCarousel({ title, auctions = [], loading, to = "/auc
                   <p className="line-clamp-1 text-[15px] font-extrabold text-foreground">{a.title}</p>
                   <div className="mt-3 flex items-end justify-between gap-2">
                     <div>
-                      <p className="mb-1 text-[9px] font-bold text-muted-foreground">{t.auction.currentPrice}</p>
+                      <p className="mb-1 text-[9px] font-bold text-muted-foreground">{t.auction[headlinePriceLabel(a)]}</p>
                       <p className="font-display text-[1.65rem] font-extrabold leading-none text-primary tabular-nums drop-shadow-[0_0_10px_hsl(var(--primary)/0.2)]">
-                      {t.common.currency}{Number(a.current_price || 0).toFixed(2)}
+                      {t.common.currency}{headlinePrice(a).toFixed(2)}
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-lg bg-accent/10 px-2 py-1.5 text-[10px] font-bold text-accent"><Users className="h-3 w-3" />{seats}/{a.max_subscribers}</span>

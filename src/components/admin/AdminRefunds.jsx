@@ -70,7 +70,16 @@ export default function AdminRefunds() {
     setBusy(r.id + decision);
     try {
       const res = await base44.functions.invoke("resolveRefund", { request_id: r.id, decision, note: decision === "reject" ? note : "" });
-      if (res.data?.error) { toast.error(res.data.error); return; }
+      if (res.data?.error) {
+        const code = String(res.data.error);
+        toast.error(
+          code === "auction_live" ? "The auction is still live. Approve this after it ends, or reject it."
+            : code === "already_refunded" ? "This charge was already refunded (possibly by the automatic no-winner refund). Reject the request."
+            : code
+        );
+        load();
+        return;
+      }
       logAdminAction(`refund.${decision}`, { targetType: "refund_requests", targetId: r.id, details: note });
       toast.success(decision === "approve" ? t.admin.refunds.approved : t.admin.refunds.rejected);
       setRejecting(null); setNote("");
