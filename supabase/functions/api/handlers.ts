@@ -12,6 +12,8 @@ import { sendMail, type MailResult } from "./mailer.ts";
 type Row = any;
 type Payload = Record<string, any>;
 type Result = { data: Record<string, any>; status: number };
+/** Per-request context from the entry point (anti-collusion checks). */
+export type RequestContext = { ip?: string; userAgent?: string; emailConfirmed?: boolean };
 
 const admin: any = supabaseAdmin;
 
@@ -381,8 +383,6 @@ async function ensureAuctionState(a: Row): Promise<Row> {
   if (a["status"] === "live" && a["start_time"] && a["duration_minutes"]) {
     const durationMs = Number(a["duration_minutes"]) * 60000;
     const quota = closeQuota(a);
-    const joined = a["subscriber_ids"]?.length || 0;
-    const seatsFull = quota > 0 ? joined >= quota : true;
 
     // Missing end_time (edited duration / reopened round): derive it.
     if (!a["end_time"]) {
@@ -392,6 +392,14 @@ async function ensureAuctionState(a: Row): Promise<Row> {
     }
 
     const timeUp = now >= new Date(a["end_time"]);
+    // Open Numbers: only players with at least one valid number count as
+    // active; idle joiners never count toward the minimum.
+    let joined = a["subscriber_ids"]?.length || 0;
+    if (timeUp && isClosest(a) && quota > 0) {
+      const { data: active } = await admin.rpc("open_numbers_active_count", { _auction_id: a["id"] });
+      joined = Number(active || 0);
+    }
+    const seatsFull = quota > 0 ? joined >= quota : true;
     if (timeUp && seatsFull) {
       return settleAuction(a);
     }
@@ -504,40 +512,16 @@ async function releaseUserHold(auctionId: string, round: number, userId: string,
 }
 
 /**
- * Sealed "closest to the price" winner: the highest still-active (non-burned)
- * number of the current round that does not exceed the target price.
+ * Open Numbers winner: the LOWEST unique (never cancelled) number of the
+ * current round below the selling price. Cancelled numbers never win; when no
+ * unique number exists the round has no winner and is fully refunded.
  */
 async function closestWinner(a: Row): Promise<{ userId: string; amount: number } | null> {
-  const target = Number(a["target_price"] || 0);
-  const base = () => {
-    let q = admin
-      .from("bids")
-      .select("user_id, amount, created_date")
-      .eq("auction_id", a["id"])
-      .eq("round", Number(a["round"] || 1))
-      .eq("archived", false);
-    if (target > 0) q = q.lte("amount", target);
-    return q;
-  };
-
-  const { data } = await base()
-    .eq("burned", false)
-    .order("amount", { ascending: false })
-    .limit(1);
-  const row = (data || [])[0];
-  if (row) return { userId: row.user_id, amount: Number(row.amount) };
-
-  // Safety net: the last-unique guard in place_closest_bid should make this
-  // impossible, but a round must never end without a winner. Fall back to the
-  // highest burned number at or below target, earliest bidder on it wins.
-  const { data: burnedRows } = await base()
-    .eq("burned", true)
-    .order("amount", { ascending: false })
-    .order("created_date", { ascending: true })
-    .limit(1);
-  const fb = (burnedRows || [])[0];
-  if (!fb) return null;
-  return { userId: fb.user_id, amount: Number(fb.amount) };
+  const { data, error } = await admin.rpc("open_numbers_winner", { _auction_id: a["id"] });
+  if (error) throw new Error(`open_numbers_winner: ${error.message}`);
+  const row = (Array.isArray(data) ? data[0] : data) as Row | null;
+  if (!row || !row["user_id"]) return null;
+  return { userId: String(row["user_id"]), amount: Number(row["amount"]) };
 }
 
 /**
@@ -648,6 +632,26 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
 
   await mustWrite(admin.from("auctions").update(patch).eq("id", a["id"]));
 
+  // Open Numbers with no unique number: everyone gets back everything they paid
+  // into this round (entry fee, extra numbers, cancelled numbers). Idempotent.
+  let noWinnerRefund: Row = null;
+  if (isClosest(a) && !winnerId) {
+    const { data: refund, error: refundError } = await admin.rpc("refund_auction_round", {
+      _auction_id: a["id"],
+      _reason: "no_winner",
+    });
+    noWinnerRefund = refund ?? { ok: false, error: refundError?.message || "refund_failed" };
+    for (const uid of (a["subscriber_ids"] || []) as string[]) {
+      await notify({
+        user_id: uid,
+        title: "No winner this round",
+        body: `"${a["title"]}" ended without a unique number, so there is no winner. Your entry fee and every number fee were refunded to your wallet.`,
+        type: "announcement",
+        auction_id: a["id"],
+      });
+    }
+  }
+
   // Escrow settlement: losers are freed at once, the winner's funds stay
   // reserved for the payment retry window.
   const holds = await releaseHolds(a, winnerId);
@@ -665,8 +669,15 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
     round: Number(a["round"] || 1),
     // Wins are invoiced manually, so an unpaid settlement is the normal path;
     // only a missing payment request is an anomaly worth flagging.
-    severity: winnerId && !paymentId ? "warning" : "info",
-    details: { paid: patch["paid"] ?? null, payment_id: paymentId, title: a["title"] || null, holds },
+    severity:
+      (winnerId && !paymentId) || (noWinnerRefund && noWinnerRefund["ok"] === false) ? "warning" : "info",
+    details: {
+      paid: patch["paid"] ?? null,
+      payment_id: paymentId,
+      title: a["title"] || null,
+      holds,
+      ...(noWinnerRefund ? { refund: noWinnerRefund } : {}),
+    },
   });
 
   const settled = { ...a, ...patch };
@@ -768,9 +779,33 @@ async function placeBid(user: Row, body: Payload) {
       if (res["error"] === "rate_limited") {
         return fail(`rate_limited:${res["limit"] || 0}:${res["window_minutes"] || 0}:${res["retry_after"] || 0}`);
       }
+      if (res["error"] === "quota_reached") {
+        return fail(`quota_reached:${res["quota"] || 0}:${res["used"] || 0}:${res["extra_price"] || 0}`);
+      }
+      if (res["error"] === "insufficient_funds_for_fee") {
+        return fail(`insufficient_funds_for_fee:${res["balance"] || 0}:${res["fee"] || 0}`);
+      }
       return fail(String(res["error"] || "bid_failed"));
     }
-    return ok({ ok: true, burned: !!res["burned"], duplicate: !!res["duplicate"] });
+    // The player whose number was just matched loses it too: tell them.
+    const loser = res["burned_user_id"] ? String(res["burned_user_id"]) : null;
+    if (loser && loser !== user["id"]) {
+      await notify({
+        user_id: loser,
+        title: "Your number was cancelled",
+        body: `Someone else picked $${Number(res["amount"] || amount).toFixed(2)} in "${a["title"]}", so that number is cancelled for both of you. Pick another number while the round is open.`,
+        type: "warning",
+        auction_id: auctionId,
+      });
+    }
+    return ok({
+      ok: true,
+      burned: !!res["burned"],
+      duplicate: !!res["duplicate"],
+      fee: Number(res["fee"] || 0),
+      used: Number(res["used"] || 0),
+      quota: Number(res["quota"] || 0),
+    });
   }
 
   // Ascending mode: one locked database round-trip validates status, seats,
@@ -859,7 +894,8 @@ async function auctionBidState(user: Row, body: Payload) {
   // Size of the number pool: every whole currency unit holds exactly 100 numbers
   // (cent granularity), independent of bid_increment. The clock shortens as the
   // free pool empties, so the UI shows how much of it is left.
-  const totalNumbers = Math.max(Math.round(Number(a["target_price"] || 0) * 100), 0);
+  // Valid numbers run from $0.01 to one cent below the price.
+  const totalNumbers = Math.max(Math.round(Number(a["target_price"] || 0) * 100) - 1, 0);
   // Counted in the database so a busy round is never under-reported by the
   // row limit above.
   const { data: exactCounts } = await admin.rpc("auction_round_counts", {
@@ -908,6 +944,10 @@ async function auctionBidState(user: Row, body: Payload) {
     ended,
     credits: Number((creditRow as Row | null)?.["credits"] || 0),
     extra_bid_price: Number(a["extra_bid_price"] || 0),
+    // Open Numbers limits, mirrored from place_closest_bid.
+    free_quota: Math.max(Number(a["bids_per_participant"] || 0), 1),
+    extra_max: Number(a["extra_bid_price"] || 0) > 0 ? Math.max(Number(a["max_extra_numbers"] || 0), 0) : 0,
+    max_number: Math.max(Math.round(Number(a["target_price"] || 0) * 100) - 1, 0) / 100,
     total_numbers: totalNumbers,
     free_numbers: Math.max(totalNumbers - usedNumbers, 0),
     ...(ended ? { winner_id: a["winner_id"] || null, winning_amount: Number(a["current_price"] || 0) } : {}),
@@ -927,7 +967,8 @@ async function auctionFreeNumber(_user: Row, body: Payload) {
   if (!a) return fail("not_found", 404);
   const round = Number(a["round"] || 1);
   const target = Number(a["target_price"] || 0);
-  const maxCents = Math.round(target * 100);
+  // The price itself is not a valid number: suggestions stop one cent below.
+  const maxCents = Math.round(target * 100) - 1;
   if (maxCents < 1) return ok({ suggestion: null });
 
   const { data } = await admin
@@ -973,7 +1014,7 @@ async function auctionNumberPool(_user: Row, body: Payload) {
   const rows = (data || []) as Row[];
 
   const sealed = a["mode"] === "closest";
-  const total = sealed ? Math.max(Math.round(Number(a["target_price"] || 0) * 100), 0) : 0;
+  const total = sealed ? Math.max(Math.round(Number(a["target_price"] || 0) * 100) - 1, 0) : 0;
   const takenSet = new Set<number>();
   const burnedSet = new Set<number>();
   // Free-number history: one point per bid, so charts can plot the drain.
@@ -1000,12 +1041,9 @@ async function auctionNumberPool(_user: Row, body: Payload) {
     startTime && minRoundMinutes > 0
       ? Math.min(startTime + minRoundMinutes * 60_000, endTime ?? Infinity)
       : null;
-  // The clock is compressed by the free ratio on the next accepted bid, so the
-  // projected end never sits later than the current deadline.
-  const remaining = endTime ? Math.max(endTime - Date.now(), 0) : 0;
-  const projectedEnd = endTime
-    ? Math.max(endTime - remaining * (1 - (total > 0 ? free / total : 1)), guardEnd || 0)
-    : null;
+  // Open Numbers rounds run to their end time: the pool no longer shortens
+  // the clock, so the projected end is the deadline itself.
+  const projectedEnd = endTime;
 
   return ok({
     auction_id: String(auctionId),
@@ -2262,7 +2300,7 @@ async function voidAuction(actor: Row, body: Payload) {
     await notify({
       user_id: uid,
       title: "Auction cancelled",
-      body: `"${a["title"]}" was cancelled. Your entry fee and bid fees were refunded to your wallet.`,
+      body: `"${a["title"]}" was cancelled. Your entry fee and every number fee (including cancelled numbers) were refunded to your wallet.`,
       type: "announcement",
       auction_id: a["id"],
     });
@@ -2270,6 +2308,33 @@ async function voidAuction(actor: Row, body: Payload) {
   await recordRound(a, "voided");
   await logLifecycle("auction.voided", a, "admin", actor, { reason: body["reason"] || "cancelled_by_admin", refund: res ?? null });
   return ok({ refund: res ?? null });
+}
+
+/**
+ * Anti-collusion review: IP addresses used by more than one account in one
+ * auction round, with the accounts involved. A flag for review, never a block.
+ */
+async function auctionIpFlags(_actor: Row, body: Payload) {
+  const auctionId = body["auction_id"];
+  if (!auctionId) return fail("Missing auction_id");
+  const { data, error } = await admin.rpc("auction_shared_ips", {
+    _auction_id: auctionId,
+    _round: body["round"] != null ? Number(body["round"]) : null,
+  });
+  if (error) return fail(error.message, 500);
+  const rows = (data || []) as Row[];
+  const ids = [...new Set(rows.flatMap((r) => (r["user_ids"] || []) as string[]))];
+  const names: Record<string, string> = {};
+  if (ids.length) {
+    const { data: people } = await admin
+      .from("profiles")
+      .select("id, full_name, email")
+      .in("id", ids);
+    for (const p of (people || []) as Row[]) {
+      names[String(p["id"])] = String(p["full_name"] || p["email"] || p["id"]);
+    }
+  }
+  return ok({ flags: rows, names });
 }
 
 /** Any signed-in viewer can nudge every auction's clock forward (list pages). */
@@ -2395,6 +2460,7 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   markWinnerPaid,
   voidWin,
   voidAuction,
+  auctionIpFlags,
   startAuction,
   closeAuction,
   relaunchAuction,
@@ -2411,6 +2477,7 @@ const ACTION_CAPABILITY: Record<string, string> = {
   adminDashboard: "dashboard.view",
   listUsers: "users.view",
   getParticipantFile: "users.view",
+  auctionIpFlags: "users.view",
   updateUser: "users.edit",
   setUserPassword: "users.edit",
   resolveVerification: "users.verify",
@@ -2448,13 +2515,23 @@ async function allowedTo(userId: string, capability: string) {
 }
 
 
-export async function runBackendFunction(name: string, payload: Payload, userId: string): Promise<Result> {
-  const user = await getUser(userId);
-  if (!user) return fail("Unauthorized", 401);
+export async function runBackendFunction(
+  name: string,
+  payload: Payload,
+  userId: string,
+  ctx: RequestContext = {},
+): Promise<Result> {
+  const fetched = await getUser(userId);
+  if (!fetched) return fail("Unauthorized", 401);
+  // Callers without a context (internal jobs) are treated as confirmed.
+  const user = { ...fetched, email_confirmed: ctx.emailConfirmed !== false };
 
   const memberHandler = MEMBER_HANDLERS[name];
   if (memberHandler) {
     if (name !== "placeBid" && name !== "joinAuction") return memberHandler(user, payload);
+
+    // Anti-collusion: joining or submitting needs a confirmed email address.
+    if (user["role"] !== "admin" && !user["email_confirmed"]) return fail("email_not_verified", 403);
 
     // Every bid/join attempt is audited with its latency, outcome and reason so
     // rare inconsistencies can be reconstructed after the fact.
@@ -2497,8 +2574,26 @@ export async function runBackendFunction(name: string, payload: Payload, userId:
         status: result.status,
         auction_status: after?.["status"] || null,
         seats: after ? (after["subscriber_ids"]?.length || 0) : null,
+        ip: ctx.ip || null,
       },
     });
+
+    // Anti-collusion: every accepted join / number is logged with its IP, so
+    // accounts sharing an IP inside one auction can be flagged for review.
+    if (auctionId && ctx.ip && !reason && !thrown) {
+      try {
+        await admin.from("auction_ip_log").insert({
+          auction_id: auctionId,
+          round: Number(after?.["round"] || before?.["round"] || 1),
+          user_id: user["id"],
+          ip: ctx.ip,
+          action: name === "placeBid" ? "bid" : "join",
+          user_agent: ctx.userAgent || null,
+        });
+      } catch {
+        /* logging must never break the bid */
+      }
+    }
 
     return result;
   }

@@ -56,7 +56,19 @@ Deno.serve(async (req) => {
   if (!auth?.user) return reply({ error: "Unauthorized" }, 401);
 
   try {
-    const result = await runBackendFunction(name, body.payload || {}, auth.user.id);
+    // Request context for anti-collusion checks: the caller's IP (first hop of
+    // the proxy chain) and whether their email address is confirmed.
+    const fwd = req.headers.get("x-forwarded-for") || "";
+    const ip =
+      req.headers.get("cf-connecting-ip") ||
+      fwd.split(",")[0].trim() ||
+      req.headers.get("x-real-ip") ||
+      "";
+    const result = await runBackendFunction(name, body.payload || {}, auth.user.id, {
+      ip: ip.slice(0, 64),
+      userAgent: (req.headers.get("user-agent") || "").slice(0, 300),
+      emailConfirmed: !!auth.user.email_confirmed_at,
+    });
     return reply(result.data, result.status);
   } catch (e) {
     console.error("api", name, e);

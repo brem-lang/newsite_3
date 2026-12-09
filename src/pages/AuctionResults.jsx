@@ -51,8 +51,9 @@ export default function AuctionResults() {
   const participants = auction.subscriber_ids?.length || 0;
   const sorted = [...bids].sort((a, b) => {
     if (closest) {
-      const target = Number(auction.target_price || 0);
-      return Math.abs(Number(a.amount) - target) - Math.abs(Number(b.amount) - target);
+      // Lowest unique number wins: valid numbers first, lowest first.
+      if (!!a.burned !== !!b.burned) return a.burned ? 1 : -1;
+      return Number(a.amount) - Number(b.amount);
     }
     return Number(b.amount) - Number(a.amount);
   });

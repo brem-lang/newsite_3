@@ -486,16 +486,9 @@ export function useAuctionActions(auctionId, userId) {
     },
   });
 
-  const buyCredits = useMutation({
-    mutationFn: (count) => base44.functions.invoke("buyBidCredits", { auction_id: auctionId, count }),
-    onSuccess: (res) => {
-      if (!ok(res)) return;
-      refreshBidState();
-      refreshWallet();
-    },
-  });
-
-  return { join, placeBid, buyCredits };
+  // Extra Open Numbers are charged per submitted number (placeBid); the old
+  // bulk "buy credits" step no longer exists.
+  return { join, placeBid };
 }
 
 /** The winner's fulfilment (claim) for an auction, kept live. */

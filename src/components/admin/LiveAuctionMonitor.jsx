@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { Flame, Users, Gavel, Archive, Trophy, Target, Coins, AlertTriangle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Flame, Users, Gavel, Archive, Trophy, Target, Coins, AlertTriangle, ShieldAlert } from "lucide-react";
+import { base44 } from "@/api/base44Client";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -48,7 +50,9 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
         quota: isSealed ? baseQuota + extra : null,
         fees: feesByUser[uid] || 0,
         creditsSpend: spendByUser[uid] || 0,
-        best: mine.length ? Math.max(...mine.map((b) => Number(b.amount || 0))) : null,
+        best: isSealed
+          ? (mine.some((b) => !b.burned) ? Math.min(...mine.filter((b) => !b.burned).map((b) => Number(b.amount || 0))) : null)
+          : (mine.length ? Math.max(...mine.map((b) => Number(b.amount || 0))) : null),
       };
     }).sort((a, b) => b.used - a.used);
 
@@ -70,13 +74,13 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
 
 
 
-    // Closest-under-target leader for sealed auctions.
+    // Open Numbers leader: the lowest unique (not cancelled) number below the price.
     let closest = null;
     if (isSealed) {
       const target = Number(auction?.target_price || 0);
-      const valid = live.filter((b) => !b.burned && (!target || Number(b.amount) <= target));
+      const valid = live.filter((b) => !b.burned && (!target || Number(b.amount) < target));
       if (valid.length) {
-        closest = valid.reduce((best, b) => (Number(b.amount) > Number(best.amount) ? b : best), valid[0]);
+        closest = valid.reduce((best, b) => (Number(b.amount) < Number(best.amount) ? b : best), valid[0]);
       }
     }
 
@@ -86,7 +90,8 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
       round, isSealed, live, archived, participants, burnedNumbers, closest, pool,
       seatTarget: target,
 
-      seated: seated.length,
+      // Open Numbers: only players with at least one valid number are active.
+      seated: isSealed ? participants.filter((p) => p.used - p.burned > 0).length : seated.length,
       silent: participants.filter((p) => p.used === 0),
       totals: { feeTotal, creditsSpendTotal, entryTotal, creditsSold: Object.values(creditsByUser).reduce((s, n) => s + n, 0) },
     };
@@ -112,6 +117,57 @@ function NumberChip({ bid, currency }) {
       {bid.burned && <Flame className="w-3 h-3" />}
       {currency}{money(bid.amount)}
     </span>
+  );
+}
+
+/**
+ * Anti-collusion: accounts that joined or submitted from the same IP address in
+ * this round. A review flag only; shared networks (family, office, mobile
+ * carrier NAT) can explain it, so nothing is blocked automatically.
+ */
+function SharedIpPanel({ auctionId, round, enabled, revision }) {
+  const { data, isPending, isError } = useQuery({
+    queryKey: ["admin", "auctionIpFlags", auctionId, round, revision],
+    enabled: !!auctionId && enabled,
+    staleTime: 15_000,
+    retry: false,
+    queryFn: async () => {
+      const res = await base44.functions.invoke("auctionIpFlags", { auction_id: auctionId, round });
+      const d = res?.data || res;
+      if (!d || d.error) throw new Error(String(d?.error || "ip_flags_unavailable"));
+      return d;
+    },
+  });
+  const flags = data?.flags || [];
+  const names = data?.names || {};
+  if (isError) return null; // no users.view capability: hide quietly
+  return (
+    <div className={cn("rounded-xl border p-4", flags.length ? "border-destructive/30 bg-destructive/5" : "border-border bg-card")}>
+      <p className={cn("text-[11px] font-bold uppercase tracking-wide flex items-center gap-1.5", flags.length ? "text-destructive" : "text-muted-foreground")}>
+        <ShieldAlert className="w-3.5 h-3.5" />Shared IP check
+      </p>
+      {isPending ? (
+        <p className="mt-1 text-xs text-muted-foreground">Checking…</p>
+      ) : flags.length === 0 ? (
+        <p className="mt-1 text-xs text-muted-foreground">No two accounts have used the same IP address in this round.</p>
+      ) : (
+        <div className="mt-2 space-y-2">
+          {flags.map((f) => (
+            <div key={f.ip} className="rounded-lg bg-card px-3 py-2 text-xs">
+              <p className="font-semibold tabular-nums" dir="ltr">
+                {f.ip} · {f.accounts} accounts · {f.events} actions
+              </p>
+              <p className="mt-0.5 text-muted-foreground">
+                {(f.user_ids || []).map((id) => names[id] || id).join(", ")}
+              </p>
+            </div>
+          ))}
+          <p className="text-[11px] text-muted-foreground">
+            Review before confirming the winner. Same household or mobile network can share an IP.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -167,7 +223,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
               <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse" />Live · Round {s.round}
             </span>
             <span>·</span>
-            <span>{s.isSealed ? "Closest price" : "Ascending"}</span>
+            <span>{s.isSealed ? "Open Numbers" : "Ascending"}</span>
             <span>·</span>
             <span dir="ltr">{s.seated}/{s.seatTarget} participants (minimum)</span>
           </SheetDescription>
@@ -179,7 +235,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
             <Stat icon={Gavel} label="Bids this round" value={s.live.length} hint={`${s.burnedNumbers.length} burned`} />
             <Stat icon={Coins} label="Fees collected" value={`${currency}${money(s.totals.feeTotal + s.totals.creditsSpendTotal)}`} hint={`${s.totals.creditsSold} extra bids sold`} />
             {s.isSealed ? (
-              <Stat icon={Target} label="Selling price (hidden)" value={`${currency}${money(auction.target_price)}`} hint={s.closest ? "Closest is below" : "No valid number yet"} />
+              <Stat icon={Target} label="Selling price (hidden)" value={`${currency}${money(auction.target_price)}`} hint={s.closest ? "Lowest unique number leads" : "No valid number yet"} />
             ) : (
               <Stat icon={Trophy} label="Current bid" value={`${currency}${money(auction.current_price)}`} hint={users[auction.highest_bidder_id]?.full_name || "No bids yet"} />
             )}
@@ -188,7 +244,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
           {s.isSealed && (
             <div className="rounded-xl border border-border bg-secondary/40 p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Currently closest</p>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Lowest unique number</p>
                 {s.closest ? (
                   <p className="font-semibold mt-0.5 flex items-center gap-2 min-w-0">
                     <Name users={users} id={s.closest.user_id} />
@@ -204,6 +260,8 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
 
           {/* Server-sourced pool: total / burned / free, chart + low-pool alert. */}
           <NumberPoolPanel pool={serverPool || fallbackPool} />
+
+          <SharedIpPanel auctionId={auction.id} round={s.round} enabled={!!open} revision={bids.length} />
 
 
 

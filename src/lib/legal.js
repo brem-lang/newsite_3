@@ -37,9 +37,11 @@ export const legalContent = {
           heading: "3. Bidding and winning",
           body: [
             "Bids are final and cannot be withdrawn once submitted.",
-            "In closest-price auctions the winner is the participant whose unique bid is closest to the selling price without exceeding it. If two or more participants submit the same value, that value is cancelled for everyone.",
+            "In Open Numbers auctions each participant submits numbers from $0.01 up to one cent below the selling price, in whole cents. When the auction closes, the lowest unique valid number wins, and the winner buys the item for the amount of that number.",
+            "If two or more participants submit the same number, that number is cancelled for all of them, can never win, and still counts toward each participant's number limit.",
+            "Participants submit independently and never have to wait for other participants. Only participants who have submitted at least one valid number count as active.",
             "In ascending auctions the highest valid bid when the timer ends wins.",
-            "You may run out of included bids and choose to buy extra bids. Extra bids are paid from your wallet and are used immediately.",
+            "Each Open Numbers auction includes a number of free numbers with the entry fee. After using all of them, you may submit extra numbers, up to the limit shown on the auction, at the price shown. Each extra number is charged from your wallet when you submit it.",
             "We may extend a countdown slightly when bids arrive in the final seconds, so that no one wins purely on timing.",
           ],
         },
@@ -49,7 +51,7 @@ export const legalContent = {
           body: [
             "Your wallet balance is a prepaid credit used only inside the platform. It is not a bank account, it earns no interest and it has no value outside the platform.",
             "Top-ups may be made by the payment methods shown on the deposit screen. Some methods are reviewed by our team before the balance appears.",
-            "Entry fees and bid fees are consumed when used and are not refundable once an auction has started.",
+            "Entry fees and extra-number fees are not refundable once an auction has a valid winner, including fees for numbers that were cancelled as duplicates.",
             "If you win, we send you a payment link for the remaining amount of the item. Ownership passes only after that payment clears.",
             "Prices are shown in the currency displayed on screen. Bank or card charges from your provider are your responsibility.",
           ],
@@ -58,7 +60,8 @@ export const legalContent = {
           id: "refunds",
           heading: "5. Cancellations and refunds",
           body: [
-            "If we cancel or void an auction before it starts, entry fees for that auction are returned to your wallet.",
+            "If an Open Numbers auction closes without a unique winning number, or if we cancel an auction, every participant receives a full refund of the entry fee and all number fees for that round, including fees for cancelled numbers.",
+            "Auction refunds are credited to your wallet and recorded in your transaction history.",
             "You can request a refund of an unused top-up from the wallet screen. We may ask you to confirm your identity first.",
             "Refunds are returned to the original payment method where possible, otherwise as wallet balance.",
           ],

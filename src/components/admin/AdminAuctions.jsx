@@ -741,8 +741,8 @@ function EndedAuctions({ statuses, users: knownUsers, t, onEdit, onTransition, b
                   <Cell label={t.admin.fields?.entryFee || "Entry fee"} value={money(a.entry_fee)} />
                   {closest && <Cell label={t.admin.fields?.targetPrice || "Target price"} value={money(a.target_price)} />}
                   {closest && <Cell icon={Flame} label={t.admin.numbers?.total || "Total numbers"} value={totalNumbers} />}
-                  {closest && <Cell label={t.admin.fields?.bidsPerParticipant || "Numbers/user"} value={a.bids_per_participant ?? 5} />}
-                  {closest && <Cell label={t.admin.fields?.bidFee || "Bid fee"} value={money(a.bid_fee)} />}
+                  {closest && <Cell label={t.admin.fields?.onFreeNumbers || "Free numbers"} value={a.bids_per_participant ?? 5} />}
+                  {closest && <Cell label={t.admin.fields?.onMaxExtra || "Max extra numbers"} value={Number(a.extra_bid_price || 0) > 0 ? `${a.max_extra_numbers ?? 0} × ${money(a.extra_bid_price)}` : "—"} />}
                   <Cell label={t.admin.fields?.rounds || "Round"} value={a.round ?? 1} />
                   <Cell label={t.auction.statusLive} value={date(a.start_time)} />
                   <Cell label="ID" value={a.id} />

@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
+import { CURRENCY_SYMBOL } from "@/lib/currency";
 import ImagePicker from "@/components/admin/ImagePicker";
 import { useDiscardGuard } from "@/components/admin/ConfirmDialog";
 import { logAdminAction } from "@/lib/adminAudit";
@@ -53,18 +54,12 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     title: "", description: "", image_url: "", category_id: "", brand_id: "",
     entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0,
     bid_increment: 1, duration_hours: 1, status: "open",
-    scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0,
+    scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0,
     bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440,
     cost_price: 0, other_cost: 0
   });
   const [saving, setSaving] = useState(false);
   const { categories, brands } = useAuctionTaxonomy();
-  // The price of one bid is normally derived from the two numbers the admin
-  // already sets: entry (join) fee x bid increment. It can still be overridden.
-  const [autoBidFee, setAutoBidFee] = useState(true);
-  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-  const computedBidFee = round2((Number(form.entry_fee) || 0) * (Number(form.bid_increment) || 0));
-  const effectiveBidFee = autoBidFee ? computedBidFee : Math.max(0, round2(form.bid_fee));
   // Numbers each participant gets = what they paid to join divided by the bid
   // step, so a $20 join with a $0.10 step buys 200 numbers.
   const [autoQuota, setAutoQuota] = useState(true);
@@ -75,9 +70,17 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     1,
     Math.round((Number(form.entry_fee) || 0) / (Number(form.bid_increment) || 1))
   );
-  const effectiveQuota = unlimitedQuota
-    ? 0
-    : (autoQuota ? computedQuota : Math.max(1, Number(form.bids_per_participant) || 1));
+  // Open Numbers: the admin sets free numbers, extra price and extra limit
+  // directly; free numbers never carry a per-number fee.
+  const onFree = Math.max(1, Math.floor(Number(form.bids_per_participant) || 0));
+  const onExtraPrice = Math.max(0, Math.round((Number(form.extra_bid_price) || 0) * 100) / 100);
+  const onExtraMax = onExtraPrice > 0 ? Math.max(0, Math.floor(Number(form.max_extra_numbers) || 0)) : 0;
+  const onMaxNumber = Math.max(Math.round((Number(form.target_price) || 0) * 100) - 1, 0) / 100;
+  const effectiveQuota = form.mode === "closest"
+    ? onFree
+    : unlimitedQuota
+      ? 0
+      : (autoQuota ? computedQuota : Math.max(1, Number(form.bids_per_participant) || 1));
 
   useEffect(() => {
     if (auction) {
@@ -95,6 +98,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         bid_fee: auction.bid_fee ?? 0,
         bids_per_participant: auction.bids_per_participant ?? 5,
         extra_bid_price: auction.extra_bid_price ?? 0,
+        max_extra_numbers: auction.max_extra_numbers ?? 0,
         bid_rate_limit: auction.bid_rate_limit ?? 0,
         bid_rate_window_minutes: auction.bid_rate_window_minutes ?? 10,
         min_round_minutes: auction.min_round_minutes ?? 5,
@@ -105,16 +109,13 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         cost_price: auction.cost_price ?? 0,
         other_cost: auction.other_cost ?? 0
       });
-      const auto = Math.round((auction.entry_fee ?? 0) * (auction.bid_increment ?? 0) * 100) / 100;
-      setAutoBidFee(Math.round((auction.bid_fee ?? 0) * 100) / 100 === auto);
       const autoQ = Math.max(1, Math.round((auction.entry_fee ?? 0) / (auction.bid_increment || 1)));
       setUnlimitedQuota(Number(auction.bids_per_participant ?? 0) === 0);
       setAutoQuota(Number(auction.bids_per_participant ?? 0) === autoQ);
     } else {
-      setAutoBidFee(true);
       setAutoQuota(true);
       setUnlimitedQuota(false);
-      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0 });
+      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0 });
     }
   }, [auction, open]);
 
@@ -148,8 +149,12 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
       toast.error(t.admin.fields.targetPrice || "Selling price (target)");
       return;
     }
-    if (form.mode === "closest" && unlimitedQuota && !(effectiveBidFee > 0)) {
-      toast.error(t.admin.fields.bidsUnlimitedHint || "Set a fee per bid above 0 for unlimited bidding.");
+    if (form.mode === "closest" && Math.round(Number(form.target_price) * 100) < 2) {
+      toast.error(t.admin.fields.targetPrice || "Selling price (target)");
+      return;
+    }
+    if (form.mode === "closest" && Number(form.max_extra_numbers) > 0 && !(onExtraPrice > 0)) {
+      toast.error(t.admin.fields.onExtraNeedsPrice || "Set a price per extra number, or set maximum extra numbers to 0.");
       return;
     }
     setSaving(true);
@@ -170,9 +175,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         scheduled_start_time: fromLocalInput(form.scheduled_start_time),
         mode: form.mode,
         target_price: form.mode === "closest" ? Number(form.target_price) || 0 : null,
-        bid_fee: form.mode === "closest" ? Math.max(0, effectiveBidFee) : 0,
+        bid_fee: 0,
         bids_per_participant: effectiveQuota,
-        extra_bid_price: form.mode === "closest" ? Math.max(0, Number(form.extra_bid_price) || 0) : 0,
+        extra_bid_price: form.mode === "closest" ? onExtraPrice : 0,
+        max_extra_numbers: form.mode === "closest" ? onExtraMax : 0,
         bid_rate_limit: Math.max(0, Number(form.bid_rate_limit) || 0),
         bid_rate_window_minutes: Math.max(1, Number(form.bid_rate_window_minutes) || 10),
         min_round_minutes: Math.max(0, Number(form.min_round_minutes) || 0),
@@ -403,96 +409,29 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                 <Field label={t.admin.fields.targetPrice || "Selling price (target)"}>
                   <Input type="number" min="0" step="0.01" value={form.target_price} onChange={(e) => set("target_price", e.target.value)} />
                 </Field>
-                <Field label={t.admin.fields.bidFee || "Fee charged per bid (0 = free)"}>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={autoBidFee ? computedBidFee : form.bid_fee}
-                    readOnly={autoBidFee}
-                    onChange={(e) => set("bid_fee", e.target.value)}
-                    className={autoBidFee ? "bg-muted/60" : undefined}
-                  />
-                  <label className="mt-2 flex items-center gap-2 text-xs font-medium text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={autoBidFee}
-                      onChange={(e) => {
-                        setAutoBidFee(e.target.checked);
-                        if (e.target.checked) set("bid_fee", computedBidFee);
-                      }}
-                      className="h-4 w-4 rounded border-input accent-primary"
-                    />
-                    {t.admin.fields.bidFeeAuto || "Calculate from entry fee x bid increment"}
-                  </label>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {autoBidFee
-                      ? `${Number(form.entry_fee) || 0} x ${Number(form.bid_increment) || 0} = ${computedBidFee} ${t.admin.fields.bidFeePerBid || "per bid"}`
-                      : (t.admin.fields.bidFeeHint || "Deducted from the participant's wallet on every number they submit.")}
-                  </p>
+                <Field label={t.admin.fields.onFreeNumbers || "Free numbers per player"}>
+                  <Input type="number" min="1" step="1" value={form.bids_per_participant} onChange={(e) => set("bids_per_participant", e.target.value)} />
+                  <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.onFreeNumbersHint || "Included in the entry fee. No charge per free number."}</p>
                 </Field>
-                <Field label={t.admin.fields.extraBidPrice || "Price per extra number (0 = cannot buy)"}>
+                <Field label={t.admin.fields.extraBidPrice || "Price per extra number (0 = no extras)"}>
                   <Input type="number" min="0" step="0.01" value={form.extra_bid_price} onChange={(e) => set("extra_bid_price", e.target.value)} />
-                  <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.extraBidPriceHint || "After using their free numbers, a participant can buy more at this price from their wallet."}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.extraBidPriceHint || "Charged from the wallet when an extra number is submitted, only after all free numbers are used."}</p>
                 </Field>
-                <Field label={t.admin.fields.bidsPerParticipant || "Numbers per participant"}>
-                  <Input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={unlimitedQuota ? "" : (autoQuota ? computedQuota : form.bids_per_participant)}
-                    placeholder={unlimitedQuota ? "∞" : undefined}
-                    readOnly={autoQuota || unlimitedQuota}
-                    disabled={unlimitedQuota}
-                    onChange={(e) => set("bids_per_participant", e.target.value)}
-                    className={autoQuota || unlimitedQuota ? "bg-muted/60" : undefined}
-                  />
-                  <label className="mt-2 flex items-center gap-2 text-xs font-medium text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={unlimitedQuota}
-                      onChange={(e) => {
-                        setUnlimitedQuota(e.target.checked);
-                        if (e.target.checked) {
-                          setAutoQuota(false);
-                          set("bids_per_participant", 0);
-                        } else {
-                          setAutoQuota(true);
-                          set("bids_per_participant", computedQuota);
-                        }
-                      }}
-                      className="h-4 w-4 rounded border-input accent-primary"
-                    />
-                    {t.admin.fields.bidsUnlimited || "Unlimited bids — only the wallet balance limits them"}
-                  </label>
-                  {!unlimitedQuota && (
-                    <label className="mt-2 flex items-center gap-2 text-xs font-medium text-foreground">
-                      <input
-                        type="checkbox"
-                        checked={autoQuota}
-                        onChange={(e) => {
-                          setAutoQuota(e.target.checked);
-                          if (e.target.checked) set("bids_per_participant", computedQuota);
-                        }}
-                        className="h-4 w-4 rounded border-input accent-primary"
-                      />
-                      {t.admin.fields.bidsPerParticipantAuto || "Calculate from entry fee / bid increment"}
-                    </label>
-                  )}
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {unlimitedQuota
-                      ? (t.admin.fields.bidsUnlimitedHint || "Participants keep bidding as long as their balance covers the fee per bid.")
-                      : autoQuota
-                        ? `${Number(form.entry_fee) || 0} / ${Number(form.bid_increment) || 0} = ${computedQuota}`
-                        : (t.admin.fields.bidsPerParticipantHint || "Every participant gets the same amount of numbers.")}
-                  </p>
+                <Field label={t.admin.fields.onMaxExtra || "Maximum extra numbers per player"}>
+                  <Input type="number" min="0" step="1" value={form.max_extra_numbers} onChange={(e) => set("max_extra_numbers", e.target.value)} />
                 </Field>
+                <p className="rounded-md bg-info/10 px-2 py-1.5 text-[11px] text-info sm:col-span-2">
+                  {fmt(t.admin.fields.onSummary || "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Lowest unique number wins.", {
+                    free: onFree,
+                    extra: onExtraMax,
+                    price: `${CURRENCY_SYMBOL}${onExtraPrice.toFixed(2)}`,
+                    total: onFree + onExtraMax,
+                    min: `${CURRENCY_SYMBOL}0.01`,
+                    max: `${CURRENCY_SYMBOL}${onMaxNumber.toFixed(2)}`,
+                  })}
+                </p>
                 </fieldset>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label={t.admin.fields.minRoundMinutes || "Minimum round length (minutes)"}>
-                    <Input type="number" min="0" step="1" value={form.min_round_minutes} onChange={(e) => set("min_round_minutes", e.target.value)} />
-                    <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.minRoundMinutesHint || "Fairness guard: the automatic time reduction can never end the round earlier than this."}</p>
-                  </Field>
                   <Field label={t.admin.fields.poolWarnPct || "Low number-pool warning (% free)"}>
                     <Input type="number" min="0" max="100" step="1" value={form.pool_warn_pct} onChange={(e) => set("pool_warn_pct", e.target.value)} />
                     <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.poolWarnPctHint || "The live monitor flashes a warning once free numbers drop to this share of the pool."}</p>

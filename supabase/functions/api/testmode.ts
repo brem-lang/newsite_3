@@ -112,9 +112,11 @@ export async function createTestAuction(actor: Row, body: Payload): Promise<Resu
   if (target <= 0) return fail("invalid_selling_price");
 
   const entryFee = round2(Number(body["entry_fee"] ?? 5));
-  const bidFee = round2(Number(body["bid_fee"] ?? 0));
+  // Open Numbers: free numbers never carry a per-number fee.
+  const bidFee = 0;
   const extraBidPrice = round2(Number(body["extra_bid_price"] ?? 1));
   const quota = Math.max(1, Number(body["bids_per_participant"] ?? 5));
+  const maxExtra = Math.max(0, Number(body["max_extra_numbers"] ?? quota));
   const durationMinutes = Math.max(1, Number(body["duration_minutes"] ?? 120));
   const seed = round2(Number(body["seed_balance"] ?? 500));
   const perSeatNumbers = parseNumbers(body["numbers"], seats);
@@ -135,6 +137,7 @@ export async function createTestAuction(actor: Row, body: Payload): Promise<Resu
       bid_fee: bidFee,
       extra_bid_price: extraBidPrice,
       bids_per_participant: quota,
+      max_extra_numbers: maxExtra,
       max_subscribers: seats,
       min_participants: seats,
       duration_minutes: durationMinutes,
@@ -271,25 +274,33 @@ export async function reconcileAuctionPayments(_actor: Row, body: Payload): Prom
     );
   }
 
-  /* Extra bid credits: charged amount must equal purchased credits × price. */
+  /* Extra numbers: charged amount must equal the fee recorded on each extra
+     number (pay-per-submit) plus any credits bought under the old flow × price. */
   const creditTxns = byType("bid_credits");
-  const creditUsers = Array.from(new Set([...(credits || []).map((c: Row) => String(c.user_id)), ...creditTxns.map((t: Row) => String(t.user_id))]));
+  const paidBids = (bids || []).filter((b: Row) => Number(b.fee_charged || 0) > 0);
+  const creditUsers = Array.from(new Set([
+    ...(credits || []).map((c: Row) => String(c.user_id)),
+    ...paidBids.map((b: Row) => String(b.user_id)),
+    ...creditTxns.map((t: Row) => String(t.user_id)),
+  ]));
   for (const uid of creditUsers) {
     const bought = (credits || [])
       .filter((c: Row) => String(c.user_id) === uid)
       .reduce((a: number, c: Row) => a + Number(c.credits || 0), 0);
+    const mine = paidBids.filter((b: Row) => String(b.user_id) === uid);
+    const perNumber = mine.reduce((a: number, b: Row) => a + Number(b.fee_charged || 0), 0);
     const rows = creditTxns.filter((t: Row) => String(t.user_id) === uid);
-    const expectedAmount = round2(bought * extraPrice);
+    const expectedAmount = round2(bought * extraPrice + perNumber);
     const actualAmount = spentOf(rows);
     lines.push({
       category: "extra_credits",
       user_id: uid,
-      expected_count: bought > 0 ? 1 : 0,
-      actual_count: rows.length ? 1 : 0,
+      expected_count: (bought > 0 ? 1 : 0) + mine.length,
+      actual_count: rows.length,
       expected_amount: expectedAmount,
       actual_amount: actualAmount,
       status: Math.abs(expectedAmount - actualAmount) > 0.011 ? "mismatch" : "ok",
-      note: `${bought} credits × ${extraPrice}`,
+      note: `${mine.length} extra numbers` + (bought ? ` + ${bought} credits × ${extraPrice}` : ""),
     });
   }
 

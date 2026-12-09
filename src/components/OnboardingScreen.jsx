@@ -25,8 +25,8 @@ const COPY = {
         body: "Top up, track every move, and bid with nothing locked away.",
       },
       {
-        title: "Closest price wins",
-        body: "The closest unique number to the target takes it home. Simple and fair.",
+        title: "Lowest unique number wins",
+        body: "Pick numbers nobody else picks. The lowest unique number takes it home. No winner? Everyone gets a full refund.",
       },
     ],
   },

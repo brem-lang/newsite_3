@@ -200,7 +200,7 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-destructive">
               <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse" />
-              {s.isSealed ? "Closest price" : "Ascending"} · Round {s.round}
+              {s.isSealed ? "Open Numbers" : "Ascending"} · Round {s.round}
             </span>
             <h3 className="font-heading text-base font-semibold mt-1 truncate">{a.title} <TestBadge show={a.is_test} /></h3>
           </div>
@@ -259,7 +259,7 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
 
         <div className="rounded-xl bg-secondary/50 px-3 py-2 flex items-center justify-between gap-2 text-sm">
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-            <Trophy className="w-3.5 h-3.5" />{s.isSealed ? "Closest" : t.admin.live.leader}
+            <Trophy className="w-3.5 h-3.5" />{s.isSealed ? "Lowest unique" : t.admin.live.leader}
           </span>
           <span className="font-semibold truncate">
             {leader ? (leader.full_name || leader.email?.split("@")[0]) : t.auction.noBids}

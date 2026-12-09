@@ -17,9 +17,9 @@ const DEFAULTS = {
   target_price: "20",
   seats: "3",
   entry_fee: "5",
-  bid_fee: "0",
   extra_bid_price: "1",
   bids_per_participant: "5",
+  max_extra_numbers: "5",
   duration_minutes: "120",
   seed_balance: "500",
   numbers: "19.90, 19.50 | 19.75 | 18.20, 19.95",
@@ -142,9 +142,9 @@ export default function AdminTestMode() {
         target_price: Number(form.target_price),
         seats: Number(form.seats),
         entry_fee: Number(form.entry_fee),
-        bid_fee: Number(form.bid_fee),
         extra_bid_price: Number(form.extra_bid_price),
         bids_per_participant: Number(form.bids_per_participant),
+        max_extra_numbers: Number(form.max_extra_numbers),
         duration_minutes: Number(form.duration_minutes),
         seed_balance: Number(form.seed_balance),
       });
@@ -241,9 +241,9 @@ export default function AdminTestMode() {
           <Field label="Selling price (target)" type="number" step="0.01" value={form.target_price} onChange={set("target_price")} />
           <Field label="Seats to fill" type="number" value={form.seats} onChange={set("seats")} />
           <Field label="Entry fee" type="number" step="0.01" value={form.entry_fee} onChange={set("entry_fee")} />
-          <Field label="Bid fee (0 = free bids)" type="number" step="0.01" value={form.bid_fee} onChange={set("bid_fee")} />
-          <Field label="Extra bid price" type="number" step="0.01" value={form.extra_bid_price} onChange={set("extra_bid_price")} />
-          <Field label="Bids per participant" type="number" value={form.bids_per_participant} onChange={set("bids_per_participant")} />
+          <Field label="Free numbers per player" type="number" value={form.bids_per_participant} onChange={set("bids_per_participant")} />
+          <Field label="Extra number price" type="number" step="0.01" value={form.extra_bid_price} onChange={set("extra_bid_price")} />
+          <Field label="Max extra numbers" type="number" value={form.max_extra_numbers} onChange={set("max_extra_numbers")} />
           <Field label="Duration (minutes)" type="number" value={form.duration_minutes} onChange={set("duration_minutes")} />
           <Field label="Seed wallet per seat" type="number" step="0.01" value={form.seed_balance} onChange={set("seed_balance")} />
         </div>

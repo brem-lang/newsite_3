@@ -8,7 +8,7 @@ import { Users, Clock, TrendingUp, ArrowLeft, AlertTriangle, Trophy, Zap } from 
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money } from "@/lib/currency";
-import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, closeQuota, startHint } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, maxOpenNumber, closeQuota, startHint } from "@/lib/auction";
 import { useWallet } from "@/lib/useWallet";
 import { useNow, useRerenderAt } from "@/lib/useNow";
 import { Button } from "@/components/ui/button";
@@ -56,7 +56,6 @@ export default function AuctionDetail() {
   const actions = useAuctionActions(id, user?.id);
   const qc = useQueryClient();
   const actionLoading = actions.join.isPending || actions.placeBid.isPending;
-  const buyingCredits = actions.buyCredits.isPending;
   const [bidAmount, setBidAmount] = useState(0);
   const [maxBid, setMaxBid] = useState(0);
   const [watched, setWatched] = useState(false);
@@ -152,15 +151,6 @@ export default function AuctionDetail() {
     }
   };
 
-  const promptDeposit = (needed) => {
-    toast.error(
-      needed
-        ? `${t.auction.insufficientBidFunds} ${symbol}${Number(needed).toFixed(2)}`
-        : t.auction.insufficientBidFunds,
-      { action: { label: t.auction.depositNow, onClick: () => { window.location.hash = ""; navigateToWallet(); } } }
-    );
-  };
-
   const navigateToWallet = () => { window.location.href = "/deposit"; };
 
   // A taken/burned number is a dead end, so offer the nearest free one instead
@@ -199,7 +189,7 @@ export default function AuctionDetail() {
     const amt = Number(amount ?? bidAmount);
     if (sealed) {
       const bad = validClosestAmount(auction, amt);
-      if (bad) { toast.error(t.auction[bad]); return false; }
+      if (bad) { toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`)); return false; }
     } else if (!amt || amt < nextBid) {
       if (!isAuto) toast.error(t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`));
       return false;
@@ -242,8 +232,9 @@ export default function AuctionDetail() {
         if (code.startsWith("insufficient_funds_for_fee")) {
           refreshWallet();
           if (!isAuto) {
-            const fee = Number(auction?.bid_fee || 0);
-            const have = Number(balance || 0);
+            const [, haveRaw, feeRaw] = code.split(":");
+            const fee = Number(feeRaw || auction?.extra_bid_price || auction?.bid_fee || 0);
+            const have = Number(haveRaw ?? balance ?? 0);
             const needed = Math.max(0, fee - have);
             toast.error(
               (t.auction.insufficientFeeFunds ||
@@ -257,22 +248,12 @@ export default function AuctionDetail() {
           return false;
         }
         if (code.startsWith("quota_reached")) {
-          const [, quota, , price] = code.split(":");
+          const [, quota] = code.split(":");
           loadBidState();
           if (!isAuto) {
-            const extraPrice = Number(price || auction?.extra_bid_price || 0);
-            const msg = (t.auction.errQuotaReached || "You have used all your numbers for this round.")
-              .replace("{quota}", String(quota || auction?.bids_per_participant || 0));
             toast.error(
-              msg,
-              extraPrice > 0
-                ? {
-                    action: {
-                      label: `${t.auction.buyBids || "Buy extra bids"} (${symbol}${extraPrice.toFixed(2)})`,
-                      onClick: () => buyCredits(1),
-                    },
-                  }
-                : undefined
+              (t.auction.errQuotaReached || "You have used all {quota} of your numbers for this round.")
+                .replace("{quota}", String(quota || auction?.bids_per_participant || 0))
             );
           }
           return false;
@@ -294,8 +275,12 @@ export default function AuctionDetail() {
       if (sealed) {
         refreshWallet();
         setBidAmount("");
-        if (res.data?.burned) toast.error(t.auction.sealedBurnedNow);
-        else toast.success(`${t.auction.sealedSubmitted}: ${symbol}${amt.toFixed(2)}`);
+        const paid = Number(res.data?.fee || 0);
+        const feeNote = paid > 0
+          ? ` · ${(t.auction.onCharged || "{price} charged").replace("{price}", `${symbol}${paid.toFixed(2)}`)}`
+          : "";
+        if (res.data?.burned) toast.error(`${t.auction.sealedBurnedNow}${feeNote}`);
+        else toast.success(`${t.auction.sealedSubmitted}: ${symbol}${amt.toFixed(2)}${feeNote}`);
         return !res.data?.burned;
       }
       if (res.data?.extended && !isAuto) {
@@ -311,28 +296,6 @@ export default function AuctionDetail() {
     }
   };
 
-  const buyCredits = async (count) => {
-    try {
-      const res = await actions.buyCredits.mutateAsync(count);
-      if (res.data?.error) {
-        const code = String(res.data.error);
-        if (code.startsWith("insufficient_funds_for_credits")) {
-          const [, have, want] = code.split(":");
-          refreshWallet();
-          promptDeposit(Number(want || 0) - Number(have || 0));
-          return;
-        }
-        toast.error(errorKey(code));
-        return;
-      }
-      toast.success(
-        (t.auction.buyBidsDone || "{count} extra numbers added").replace("{count}", String(count))
-      );
-    } catch (e) {
-      toast.error(e.message || "Error");
-    }
-  };
-
   const errorKey = (code) => ({
     insufficient_balance: t.auction.insufficientBalance,
     seats_full: t.auction.seatsFull,
@@ -345,10 +308,11 @@ export default function AuctionDetail() {
     number_burned: t.auction.errNumberBurned,
     
     quota_reached: (t.auction.errQuotaReached || "You have used all your numbers for this round.").replace("{quota}", String(auction?.bids_per_participant ?? 5)),
-    waiting_for_others: t.auction.errWaitingForOthers,
+    email_not_verified: t.auction.errEmailNotVerified || "Confirm your email address before joining or submitting numbers.",
     extra_bids_disabled: t.auction.errExtraBidsDisabled,
     duplicate_own: t.auction.errDuplicateOwn,
-    out_of_range: t.auction.errOutOfRange,
+    out_of_range: (t.auction.errOutOfRange || "")
+      .replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`),
     bad_step: t.auction.errBadStep,
     insufficient_funds_for_fee: t.auction.insufficientBidFunds,
     "Auction ended": t.auction.ended
@@ -422,8 +386,6 @@ export default function AuctionDetail() {
         onBid={() => placeBid()}
         sealed={sealed}
         bidState={bidState}
-        onBuyCredits={buyCredits}
-        buyingCredits={buyingCredits}
         balance={balance}
         onJoin={handleJoin}
         mustVerify={mustVerify}
@@ -546,8 +508,6 @@ export default function AuctionDetail() {
                   onBid={() => placeBid()}
                   actionLoading={actionLoading}
                   symbol={symbol}
-                  onBuyCredits={buyCredits}
-                  buyingCredits={buyingCredits}
                   balance={balance}
                 />
               ) : (

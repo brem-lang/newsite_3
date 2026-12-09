@@ -84,9 +84,9 @@ export default function Leaderboard({
                 ) : (
                    <span className={cn("block text-sm font-bold tabular-nums", first ? "text-primary" : "text-foreground")}>{t.common.currency}{r.amount.toFixed(2)}</span>
                 )}
-                {closest && !r.masked && (
-                  <span className="block text-[10px] font-semibold text-muted-foreground tabular-nums">
-                    {t.auction.closestGap}: {t.common.currency}{r.gap.toFixed(2)}
+                {closest && !r.masked && first && (
+                  <span className="block text-[10px] font-semibold text-muted-foreground">
+                    {t.auction.closestGap}
                   </span>
                 )}
               </div>

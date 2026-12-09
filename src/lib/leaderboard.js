@@ -21,14 +21,17 @@ export function buildLeaderboard({ bids, currentUserId, live, closest = false, t
 
   let ranked = [];
   if (closest) {
+    // Open Numbers: the LOWEST unique (not cancelled) number leads. Each player
+    // is ranked by their lowest valid number below the price.
     const best = {};
+    const cap = Number(target || 0);
     for (const b of list) {
       if (b.burned) continue;
       const amount = Number(b.amount || 0);
-      const gap = Math.abs(Number(target || 0) - amount);
-      if (!best[b.user_id] || gap < best[b.user_id].gap) best[b.user_id] = { userId: b.user_id, amount, gap };
+      if (cap > 0 && amount >= cap) continue;
+      if (!best[b.user_id] || amount < best[b.user_id].amount) best[b.user_id] = { userId: b.user_id, amount, gap: null };
     }
-    ranked = Object.values(best).sort((a, b) => a.gap - b.gap);
+    ranked = Object.values(best).sort((a, b) => a.amount - b.amount);
   } else {
     const topByUser = {};
     for (const b of list) {

@@ -176,7 +176,7 @@ export default function MobileAuctionDetail({
   bidAmount, setBidAmount, maxBid, setMaxBid, onBid, onJoin, mustVerify = false,
   actionLoading, subscribed, watched, onWatch, onShare, outbid,
   filled, seatsLeft, symbol, backTo, onRefresh, sealed: sealedProp, bidState,
-  onBuyCredits, buyingCredits, balance
+  balance
 }) {
   const { t, dir } = useI18n();
   const [bidOpen, setBidOpen] = useState(false);
@@ -496,8 +496,6 @@ export default function MobileAuctionDetail({
                   onBid={requestBid}
                   actionLoading={actionLoading}
                   symbol={symbol}
-                  onBuyCredits={onBuyCredits}
-                  buyingCredits={buyingCredits}
                   balance={balance}
                   compact
                 />

@@ -132,7 +132,7 @@ export function isSubscribed(auction, userId) {
 }
 /* ---------------- sealed "closest to the price" mode ---------------- */
 
-/** True when the auction is won by the unique number closest below the target. */
+/** True for an Open Numbers auction: the lowest unique number below the price wins. */
 export function isClosestMode(auction) {
   return auction?.mode === "closest";
 }
@@ -181,13 +181,44 @@ export function numberPool(auction, usedNumbers = 0) {
  */
 export function validClosestAmount(auction, amount) {
   const amt = Number(amount);
-  const target = Number(auction?.target_price || 0);
   if (!Number.isFinite(amt) || amt <= 0) return "errOutOfRange";
-  if (target > 0 && amt > target) return "errOutOfRange";
   // Integer-cent math avoids float artefacts like 0.3 / 0.1 = 2.9999999.
   const cents = Math.round(amt * 100);
   if (Math.abs(amt * 100 - cents) > 1e-6) return "errBadStep";
+  // $0.01 up to one cent below the selling price; the price itself is refused.
+  const targetCents = Math.round(Number(auction?.target_price || 0) * 100);
+  if (cents < 1 || (targetCents > 0 && cents >= targetCents)) return "errOutOfRange";
   return null;
+}
+
+/** Highest number a player may submit: one cent below the selling price. */
+export function maxOpenNumber(auction) {
+  const targetCents = Math.round(Number(auction?.target_price || 0) * 100);
+  return Math.max(targetCents - 1, 0) / 100;
+}
+
+/**
+ * Open Numbers limits for one player, mirrored from place_closest_bid:
+ * free numbers first ($0 each), then up to extraMax numbers at extraPrice each.
+ * Cancelled (duplicate) numbers count toward both.
+ */
+export function openNumbersQuota(auction, bidState) {
+  const used = (bidState?.mine || []).length;
+  const freeQuota = Math.max(Number(bidState?.free_quota ?? auction?.bids_per_participant ?? 0), 1);
+  const extraPrice = Math.max(Number(bidState?.extra_bid_price ?? auction?.extra_bid_price ?? 0), 0);
+  // Credits bought under the old pre-pay flow are already paid for.
+  const prepaid = Math.max(Number(bidState?.credits || 0), 0);
+  const extraMax = extraPrice > 0
+    ? Math.max(Number(bidState?.extra_max ?? auction?.max_extra_numbers ?? 0), 0)
+    : 0;
+  const freeTotal = freeQuota + prepaid;
+  const cap = freeQuota + Math.max(extraMax, prepaid);
+  const freeLeft = Math.max(freeTotal - used, 0);
+  const extraUsed = Math.max(used - freeTotal, 0);
+  const extraLeft = Math.max(cap - Math.max(used, freeTotal), 0);
+  const reached = used >= cap;
+  const nextFee = !reached && used >= freeTotal ? extraPrice : 0;
+  return { used, freeQuota, freeLeft, extraPrice, extraMax, extraUsed, extraLeft, cap, reached, nextFee };
 }
 
 
