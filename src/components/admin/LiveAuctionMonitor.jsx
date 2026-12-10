@@ -5,7 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { closeQuota } from "@/lib/auction";
+import { closeQuota, isPaidExtraNumber } from "@/lib/auction";
 import NumberPoolPanel, { useNumberPool } from "@/components/admin/NumberPoolPanel";
 
 const money = (n) => Number(n || 0).toFixed(2);
@@ -23,12 +23,21 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
       creditsByUser[c.user_id] = (creditsByUser[c.user_id] || 0) + Number(c.credits || 0);
     });
 
+    // Paid extra numbers (pay-per-number wallet charges) of THIS round.
+    const extraPaidByUser = {};
+    const roundTxns = txns.filter((tx) => Number(tx.auction_round || 1) === round);
+    roundTxns.filter(isPaidExtraNumber).forEach((tx) => {
+      extraPaidByUser[tx.user_id] = (extraPaidByUser[tx.user_id] || 0) + 1;
+    });
+
     const feesByUser = {};
     const spendByUser = {};
     let feeTotal = 0;
     let creditsSpendTotal = 0;
     let entryTotal = 0;
-    txns.forEach((tx) => {
+    // Only this round's money: a relaunched auction keeps older rounds' rows.
+    roundTxns.forEach((tx) => {
+      if (["pending", "failed", "cancelled"].includes(tx.status)) return;
       const amt = Math.abs(Number(tx.amount || 0));
       if (tx.type === "bid_fee") { feesByUser[tx.user_id] = (feesByUser[tx.user_id] || 0) + amt; feeTotal += amt; }
       if (tx.type === "bid_credits") { spendByUser[tx.user_id] = (spendByUser[tx.user_id] || 0) + amt; creditsSpendTotal += amt; }
@@ -40,7 +49,7 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
 
     const participants = seated.map((uid) => {
       const mine = live.filter((b) => b.user_id === uid);
-      const extra = creditsByUser[uid] || 0;
+      const extra = (creditsByUser[uid] || 0) + (extraPaidByUser[uid] || 0);
       return {
         user_id: uid,
         bids: mine.sort((a, b) => Number(a.amount) - Number(b.amount)),
@@ -93,7 +102,7 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
       // Open Numbers: only players with at least one valid number are active.
       seated: isSealed ? participants.filter((p) => p.used - p.burned > 0).length : seated.length,
       silent: participants.filter((p) => p.used === 0),
-      totals: { feeTotal, creditsSpendTotal, entryTotal, creditsSold: Object.values(creditsByUser).reduce((s, n) => s + n, 0) },
+      totals: { feeTotal, creditsSpendTotal, entryTotal, creditsSold: participants.reduce((s, p) => s + p.extra, 0) },
     };
   }, [auction, bids, credits, txns]);
 }
@@ -233,7 +242,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat icon={Users} label="Participants" value={`${s.seated} / ${s.seatTarget}`} hint={s.seated >= s.seatTarget ? "Minimum reached" : `${s.seatTarget - s.seated} more to close`} />
             <Stat icon={Gavel} label="Bids this round" value={s.live.length} hint={`${s.burnedNumbers.length} burned`} />
-            <Stat icon={Coins} label="Fees collected" value={`${currency}${money(s.totals.feeTotal + s.totals.creditsSpendTotal)}`} hint={`${s.totals.creditsSold} extra bids sold`} />
+            <Stat icon={Coins} label="Fees collected" value={`${currency}${money(s.totals.feeTotal + s.totals.creditsSpendTotal)}`} hint={`${s.totals.creditsSold} extra numbers sold`} />
             {s.isSealed ? (
               <Stat icon={Target} label="Selling price (hidden)" value={`${currency}${money(auction.target_price)}`} hint={s.closest ? "Lowest unique number leads" : "No valid number yet"} />
             ) : (
@@ -311,8 +320,8 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
                         <div dir="ltr" className="shrink-0 flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
                           {p.quota != null && (
                             <span>
-                              <b className="text-foreground">{p.used}</b>/{p.quota} bids
-                              {p.extra > 0 && <span className="text-info"> (+{p.extra} bought)</span>}
+                              <b className="text-foreground">{p.used}</b>/{p.quota} numbers
+                              {p.extra > 0 && <span className="text-info"> ({p.extra} paid extra)</span>}
                             </span>
                           )}
                           {p.burned > 0 && <span className="text-warning font-semibold">{p.burned} burned</span>}

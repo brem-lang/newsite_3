@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Trophy, Mail, CheckCircle2, Users, Bell, Phone, Copy } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { useAdminPage, useAdminUserMap, useAdminUsersByIds, useAdminWinnerPaymentsByAuctions, winnerPaymentFor, winnerPaymentsByAuctionsQuery, adminPageQuery, firstPage, warmAdmin, warmLabels, isLabelLoading, isLookupLoading } from "@/lib/queries/admin";
+import { useAdminBidsByAuctions, useAdminPage, useAdminUserMap, useAdminUsersByIds, useAdminWinnerPaymentsByAuctions, winnerPaymentFor, winnerPaymentsByAuctionsQuery, adminPageQuery, firstPage, warmAdmin, warmLabels, isLabelLoading, isLookupLoading } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/admin/ConfirmDialog";
@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { noWinnerReason } from "@/lib/auction";
 import { sendEmail, sendInApp } from "@/lib/messaging";
 import AuctionBidsLog from "@/components/admin/AuctionBidsLog";
 
@@ -48,6 +49,9 @@ export default function AdminResults() {
   const bidders = useAdminUserMap(); // shared name lookup for the bid logs
   // Payment records decide "paid" (same as Winner payments and Fulfilment).
   const payments = useAdminWinnerPaymentsByAuctions(ended.filter((a) => a.winner_id).map((a) => a.id));
+  // No-winner rows: their bids say WHY (no numbers at all vs every number cancelled).
+  const { bids: noWinnerBids, loading: reasonsLoading } = useAdminBidsByAuctions(ended.filter((a) => !a.winner_id).map((a) => a.id));
+  const reasonText = (a) => t.results.noWinnerReason[noWinnerReason(a, noWinnerBids)] || t.admin.results.noWinner;
   const qc = useQueryClient();
   const askConfirm = useConfirm();
   const [contact, setContact] = useState(null);
@@ -136,18 +140,24 @@ export default function AdminResults() {
                       {paid ? t.admin.results.paid : t.admin.results.unpaid}
                     </span>
                   ) : (
-                    // No bids means no winner, so there is nothing to pay.
+                    // No winner, so there is nothing to pay.
                     <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
-                      {t.admin.results.noBids}
+                      {t.results.noWinner}
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 text-sm">
-                  <Field label={t.admin.results.winner} value={u ? (u.full_name || u.email) : winnerLoading ? <LabelPlaceholder /> : t.admin.results.noWinner} />
+                  <Field label={t.admin.results.winner} value={u ? (u.full_name || u.email) : winnerLoading ? <LabelPlaceholder /> : "—"} />
                   <Field label={t.admin.results.winningBid} value={`${t.common.currency}${(a.current_price || 0).toFixed(2)}`} />
                   <Field label={t.admin.results.participants} value={filled} />
                 </div>
+
+                {!a.winner_id && (
+                  <p className="text-sm font-medium text-muted-foreground">
+                    {reasonsLoading ? <LabelPlaceholder className="w-64" /> : reasonText(a)}
+                  </p>
+                )}
 
                 {/* Winner's contact details, so staff can reach them directly. */}
                 {a.winner_id && u ? <WinnerContact user={u} t={t} /> : null}

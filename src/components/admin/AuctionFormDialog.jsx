@@ -11,10 +11,10 @@ import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
 import { CURRENCY_SYMBOL } from "@/lib/currency";
 import ImagePicker from "@/components/admin/ImagePicker";
-import { useDiscardGuard } from "@/components/admin/ConfirmDialog";
+import { useDiscardGuard, useConfirm } from "@/components/admin/ConfirmDialog";
 import { logAdminAction } from "@/lib/adminAudit";
 import SelectField from "@/components/ui/select-field";
-import { allowedStatuses, actionFor, runLifecycle, LOCKED_WHILE_LIVE } from "@/lib/auctionLifecycle";
+import { allowedStatuses, actionFor, runLifecycle, LOCKED_WHILE_LIVE, endedMessage } from "@/lib/auctionLifecycle";
 import AuctionHistory from "@/components/admin/AuctionHistory";
 import { useAuctionTaxonomy } from "@/lib/queries/config";
 import { DateTimePicker, toLocalInput, fromLocalInput } from "@/components/ui/date-time-picker";
@@ -45,7 +45,8 @@ function Field({ label, children }) {
 }
 
 export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved }) {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
+  const askConfirm = useConfirm();
   const { markDirty, guard } = useDiscardGuard(open);
   const isEdit = !!auction;
   // Price, duration, seats and fees are frozen while live (guard_auction_writes).
@@ -130,6 +131,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
   const moveName = {
     startAuction: t.admin.confirm.startLabel,
     closeAuction: t.admin.live?.endNow || t.admin.confirm.closeLabel,
+    voidAuction: L.cancel,
     relaunchAuction: L.relaunch,
     archiveAuction: L.archive
   };
@@ -156,6 +158,11 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     if (form.mode === "closest" && Number(form.max_extra_numbers) > 0 && !(onExtraPrice > 0)) {
       toast.error(t.admin.fields.onExtraNeedsPrice || "Set a price per extra number, or set maximum extra numbers to 0.");
       return;
+    }
+    // Cancel & refund is destructive: ask before saving anything.
+    if (isEdit && actionFor(storedStatus, form.status) === "voidAuction") {
+      const ok = await askConfirm({ title: format(t.admin.confirm.cancelTitle, { title: auction.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true });
+      if (!ok) return;
     }
     setSaving(true);
     try {
@@ -217,8 +224,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
       }
       // A changed status runs its lifecycle action (Start, End now, Relaunch, Archive).
       const action = actionFor(storedStatus, form.status);
-      if (action && id) await runLifecycle(action, id);
-      toast.success(t.admin.saved);
+      const result = action && id ? await runLifecycle(action, id) : null;
+      if (action === "voidAuction") toast.success(L.cancelled);
+      else if (action === "closeAuction") toast.success(endedMessage(t, result, t.admin.saved));
+      else toast.success(t.admin.saved);
       onSaved();
       onOpenChange(false);
     } catch (e) {

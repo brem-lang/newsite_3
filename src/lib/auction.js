@@ -310,3 +310,32 @@ export function yourBidText(t, value, symbol, auction) {
   const label = isClosestMode(auction) ? A.yourBestNumber || A.yourBid : A.yourBid;
   return `${label}: ${symbol || ""}${Number(value).toFixed(2)}`;
 }
+
+/**
+ * Why a finished round has no winner, from its own bids (pass every bid of
+ * the auction; only the auction's current round is counted):
+ *   "cancelled"    auction was cancelled (voided), everyone refunded
+ *   "allCancelled" numbers were placed but none was unique (Open Numbers), refunded
+ *   "noBids"       nobody placed a number / bid
+ * Returns null while the auction has a winner.
+ */
+export function noWinnerReason(auction, bids = []) {
+  if (!auction || auction.winner_id) return null;
+  if (auction.status === "voided" || auction.status === "voiding") return "cancelled";
+  const round = Number(auction.round || 1);
+  const mine = (bids || []).filter((b) => b.auction_id === auction.id && Number(b.round || 1) === round);
+  if (!mine.length) return "noBids";
+  if (isClosestMode(auction)) return "allCancelled";
+  return "noBids";
+}
+
+/**
+ * One paid extra number in the wallet ledger. Since extras became
+ * pay-per-submit, each one is a "bid_credits" charge whose notes read
+ * "bid:<bid id>" (place_closest_bid); the old pre-bought credits table stays
+ * empty for them, so admin counters must count these rows instead.
+ */
+export const isPaidExtraNumber = (tx) =>
+  tx?.type === "bid_credits" &&
+  String(tx.notes || "").startsWith("bid:") &&
+  !["pending", "failed", "cancelled"].includes(tx.status);

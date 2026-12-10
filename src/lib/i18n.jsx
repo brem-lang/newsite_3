@@ -134,7 +134,7 @@ const translations = {
       noBids: "No bids yet",
       notSubscribed: "You haven't joined this auction.",
       subscribed: "You're in! Place your bids below.",
-      joinConfirm: { title: "Join for {fee}?", balance: "Wallet: {before} → {after} after the entry fee.", note: "The entry fee is refunded only if the auction is cancelled.", confirm: "Pay {fee} and join" },
+      joinConfirm: { title: "Join for {fee}?", balance: "Wallet: {before} → {after} after the entry fee.", note: "The entry fee is refunded only if the auction is cancelled.", noteOpenNumbers: "If the auction is cancelled or ends with no winner, your entry fee and every extra number you paid for (including cancelled numbers) are refunded to your wallet.", confirm: "Pay {fee} and join" },
       insufficientBalance: "Insufficient wallet balance. Top up to join.",
       insufficientBidFunds: "Not enough wallet balance for this bid. Deposit at least",
       depositNow: "Deposit",
@@ -230,6 +230,11 @@ const translations = {
       title: "Auction results",
       winner: "Winner",
       noWinner: "No winner",
+      noWinnerReason: {
+        noBids: "No winner (no bids)",
+        allCancelled: "No winner — all numbers cancelled; participants refunded",
+        cancelled: "Auction cancelled — participants refunded",
+      },
       winningBid: "Winning bid",
       allBids: "All bids",
       empty: "No bids were placed",
@@ -679,7 +684,7 @@ const translations = {
         rights: "All rights reserved.",
         madeWith: "Built for fair, competitive bidding.",
         privacyText: "We respect your privacy. We collect only the information needed to run auctions and process wallet transactions, such as your name, email and transaction history. We never sell your data, and we only use it to operate the platform and provide support. You may request deletion of your account and associated data at any time by contacting support.",
-        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live. Bids are binding; the highest valid bid at the end of the countdown wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
+        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live, unless the auction is cancelled or ends with no winner: then the entry fee and all number fees for that round are refunded to your wallet. Bids are binding; the highest valid bid at the end of the countdown wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
       }
     },
     admin: {
@@ -1222,7 +1227,7 @@ const translations = {
           yes: "Yes", no: "No",
           moneySummary: "Money", totalIn: "Total in", totalOut: "Total out", pending: "Pending",
           type: "Type", count: "Count", total: "Total", empty: "Nothing to show yet.",
-          burned: "Cancelled numbers", extraBids: "Extra bids bought",
+          burned: "Cancelled numbers", extraBids: "Extra numbers bought",
           rejected: "Rejected attempts", lastActivity: "Last activity",
           modeClosest: "Open Numbers", modeHighest: "Highest bid", seats: "seats",
           winner: "Winner", bidsUsed: "Bids used", paid: "Paid",

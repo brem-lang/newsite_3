@@ -9,7 +9,7 @@ import { Money } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Image } from "@/components/ui/image";
 import { cn } from "@/lib/utils";
-import { isClosestMode } from "@/lib/auction";
+import { isClosestMode, noWinnerReason } from "@/lib/auction";
 
 function maskName(id, names) {
   const name = names?.[id];
@@ -99,7 +99,7 @@ export default function AuctionResults() {
             </div>
           ) : (
             <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 text-muted-foreground">
-              <Ban className="h-5 w-5" /> <span className="font-bold">{copy.noWinner}</span>
+              <Ban className="h-5 w-5 shrink-0" /> <span className="font-bold">{copy.noWinnerReason[noWinnerReason(auction, bids)] || copy.noWinner}</span>
             </div>
           )}
 

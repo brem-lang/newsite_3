@@ -470,6 +470,21 @@ export const winnerPaymentsByAuctionsQuery = (auctionIds) => {
   });
 };
 
+/**
+ * Bid rows (auction_id, round, burned) for a few auctions, e.g. the no-winner
+ * rows of one Results page, so the page can say why there is no winner.
+ */
+export function useAdminBidsByAuctions(auctionIds) {
+  const ids = uniqIds(auctionIds);
+  const query = useQuery({
+    queryKey: adminKeys.bidsByAuctions(ids),
+    queryFn: async () => (await base44.entities.Bid.filter({ auction_id: ids }, "-created_date", 5000)) || [],
+    enabled: ids.length > 0,
+    staleTime: 30_000,
+  });
+  return { bids: query.data ?? EMPTY_LIST, loading: ids.length > 0 && query.isPending };
+}
+
 /** The records as a list; isLookupLoading(list) is true while a new page's records load. */
 export function useAdminWinnerPaymentsByAuctions(auctionIds) {
   const query = useQuery(winnerPaymentsByAuctionsQuery(auctionIds));

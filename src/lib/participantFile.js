@@ -4,6 +4,8 @@
  * rollups, money totals, a running wallet balance and a unified timeline.
  */
 
+import { isPaidExtraNumber } from "@/lib/auction";
+
 const num = (v) => Number(v || 0);
 const r2 = (v) => Math.round(num(v) * 100) / 100;
 
@@ -92,9 +94,10 @@ export function auctionRollups(payload = {}) {
       const sumType = (type) =>
         r2(auctionTxns.filter((t) => t.type === type && isSettled(t)).reduce((s, t) => s + Math.abs(num(t.amount)), 0));
 
-      const purchased = credits
-        .filter((c) => c.auction_id === a.id)
-        .reduce((s, c) => s + num(c.credits), 0);
+      // Extra numbers: pay-per-number wallet charges plus any old pre-bought credits.
+      const purchased =
+        credits.filter((c) => c.auction_id === a.id).reduce((s, c) => s + num(c.credits), 0) +
+        auctionTxns.filter(isPaidExtraNumber).length;
       const quota = num(a.bids_per_participant) + purchased;
 
       const closest = a.mode === "closest";
@@ -160,7 +163,9 @@ export function activitySummary(payload = {}, rollups = []) {
     auctionsWon: rollups.filter((r) => r.won).length,
     totalBids: bids.length,
     burnedNumbers: bids.filter((b) => b.burned).length,
-    extraBidsBought: (payload.credits || []).reduce((s, c) => s + num(c.credits), 0),
+    extraBidsBought:
+      (payload.credits || []).reduce((s, c) => s + num(c.credits), 0) +
+      (payload.transactions || []).filter(isPaidExtraNumber).length,
     rejectedAttempts: (payload.events || []).filter((e) => e.outcome && e.outcome !== "success").length,
     lastActivity:
       [...(payload.events || []), ...bids, ...(payload.transactions || [])]

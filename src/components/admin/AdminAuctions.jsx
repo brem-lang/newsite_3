@@ -167,6 +167,7 @@ export default function AdminAuctions() {
     return {
       startAuction: t.admin.confirm.startLabel,
       closeAuction: t.admin.live?.endNow || t.admin.confirm.closeLabel,
+      voidAuction: L.cancel,
       relaunchAuction: L.relaunch,
       archiveAuction: L.archive
     }[actionFor(auction.status, to)] || statusLabel[to];
@@ -198,6 +199,7 @@ export default function AdminAuctions() {
     const confirmFor = {
       startAuction: { title: format(t.admin.confirm.startTitle, { title: auction.title }), description: t.admin.confirm.startDesc, confirmLabel: t.admin.confirm.startLabel },
       closeAuction: { title: format(t.admin.confirm.closeTitle, { title: auction.title }), description: t.admin.confirm.closeDesc, confirmLabel: t.admin.confirm.closeLabel, destructive: true },
+      voidAuction: { title: format(t.admin.confirm.cancelTitle, { title: auction.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true },
       relaunchAuction: { title: format(t.admin.confirm.relaunchTitle, { title: auction.title }), description: format(t.admin.confirm.relaunchDesc, { round: Number(auction.round || 1) + 1 }), confirmLabel: t.admin.confirm.relaunchLabel },
       archiveAuction: { title: format(t.admin.confirm.archiveTitle, { title: auction.title }), description: t.admin.confirm.archiveDesc, confirmLabel: t.admin.confirm.archiveLabel }
     }[action];
@@ -205,7 +207,7 @@ export default function AdminAuctions() {
     setChangingId(auction.id);
     try {
       const result = await runLifecycle(action, auction.id);
-      const done = { startAuction: L.started, closeAuction: L.ended, relaunchAuction: L.relaunched, archiveAuction: L.archivedDone }[action];
+      const done = { startAuction: L.started, closeAuction: L.ended, voidAuction: L.cancelled, relaunchAuction: L.relaunched, archiveAuction: L.archivedDone }[action];
       toast.success(action === "closeAuction" ? endedMessage(t, result, done) : done);
     } catch (e) {
       toast.error(e instanceof LifecycleConflict ? `${e.message} ${L.conflict}` : e.message || "Error");

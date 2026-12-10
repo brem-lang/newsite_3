@@ -148,6 +148,7 @@ export const adminKeys = {
   winnerPaymentsPage: (params) => admin("winnerpayments", "page", params),
   winnerPaymentsTotals: () => admin("winnerpayments", "totals"),
   winnerPaymentsByAuctions: (ids) => admin("winnerpayments", "byAuctions", ids),
+  bidsByAuctions: (ids) => admin("bids", "byAuctions", ids),
   paymentMethods: () => admin("payment_methods"),
 
   // Operations

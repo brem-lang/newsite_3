@@ -1,6 +1,7 @@
 // Admin side of the auction lifecycle (Auction_Lifecycle_Specification).
 //
 //   open -> live -> ended -> (Relaunch) open as the next round | archived
+//   open | live -> (Cancel & refund) voided
 //                         \-> voided -> (Relaunch) open | archived
 //
 // Every status change runs a server action (supabase/functions/api/handlers.ts)
@@ -17,8 +18,8 @@ export function adminStatus(auction, now = Date.now()) {
 
 /** Moves allowed from each status, the current one first. */
 const MOVES = {
-  open: ["open", "live"],
-  live: ["live", "ended"],
+  open: ["open", "live", "voided"],
+  live: ["live", "ended", "voided"],
   ended: ["ended", "open", "archived"],
   voided: ["voided", "open", "archived"],
   voiding: ["voiding"],
@@ -31,6 +32,8 @@ export function actionFor(from, to) {
   if (from === to) return null;
   if (from === "open" && to === "live") return "startAuction";
   if (from === "live" && to === "ended") return "closeAuction";
+  // Admin cancel: no winner, full refund of the round (voidAuction).
+  if ((from === "open" || from === "live") && to === "voided") return "voidAuction";
   if ((from === "ended" || from === "voided") && to === "open") return "relaunchAuction";
   if ((from === "ended" || from === "voided") && to === "archived") return "archiveAuction";
   return null;

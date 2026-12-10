@@ -4,11 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Money } from "@/lib/currency";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { openNumbersQuota } from "@/lib/auction";
 
 /**
  * Screen 06 — bid review and confirmation.
- * The amount the participant typed is shown one more time with the bid fee,
- * the wallet balance and the bids left, before the bid is actually saved.
+ * The amount the participant typed is shown one more time with what this
+ * submit costs, the wallet balance and the bids left, before it is saved.
+ * Open Numbers: the cost is the extra-number price once the free numbers are
+ * used up (same rule as the server), never the per-bid fee, which is $0 there.
  */
 export default function BidConfirm({
   auction, amount, balance, bidState, loading, placed, onConfirm, onCancel, onClose,
@@ -19,6 +22,10 @@ export default function BidConfirm({
         yourBid: "Your bid",
         fee: "Bid fee",
         free: "Free",
+        freeNumber: "Free number",
+        extraNumber: "Extra number",
+        numbersLeft: "Numbers left",
+        confirmPaid: "Confirm · ",
         balance: "Wallet balance",
         left: "Bids left",
         confirm: "Confirm bid",
@@ -29,11 +36,20 @@ export default function BidConfirm({
         close: "Close",
       };
 
-  const fee = Number(auction?.bid_fee || 0);
+  const openNumbers = auction?.mode === "closest";
   const used = Array.isArray(bidState?.mine) ? bidState.mine.length : 0;
-  const baseQuota = Math.max(0, Number(auction?.bids_per_participant ?? 0));
-  const quota = baseQuota ? baseQuota + Math.max(0, Number(bidState?.credits || 0)) : 0;
-  const left = quota ? Math.max(0, quota - used) : null;
+  let fee;
+  let left;
+  if (openNumbers) {
+    const q = openNumbersQuota(auction, bidState);
+    fee = q.nextFee;
+    left = Math.max(0, q.cap - used);
+  } else {
+    fee = Number(auction?.bid_fee || 0);
+    const baseQuota = Math.max(0, Number(auction?.bids_per_participant ?? 0));
+    const quota = baseQuota ? baseQuota + Math.max(0, Number(bidState?.credits || 0)) : 0;
+    left = quota ? Math.max(0, quota - used) : null;
+  }
 
   if (placed) {
     return (
@@ -57,7 +73,10 @@ export default function BidConfirm({
         <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{copy.yourBid}</p>
         <Money amount={amount} className="mt-1 block font-display text-[34px] font-extrabold leading-none text-primary" />
         <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
-          <Gavel className="h-3.5 w-3.5" /> {copy.fee}: {fee > 0 ? <Money amount={fee} /> : copy.free}
+          <Gavel className="h-3.5 w-3.5" />
+          {openNumbers
+            ? fee > 0 ? <>{copy.extraNumber}: <Money amount={fee} /></> : copy.freeNumber
+            : <>{copy.fee}: {fee > 0 ? <Money amount={fee} /> : copy.free}</>}
         </p>
       </div>
 
@@ -69,7 +88,7 @@ export default function BidConfirm({
           <Money amount={Number(balance || 0)} className="mt-1 block font-display text-base font-extrabold text-foreground" />
         </div>
         <div className="rounded-xl border border-accent/30 bg-accent/10 p-3">
-          <p className="text-[10px] font-bold uppercase text-accent">{copy.left}</p>
+          <p className="text-[10px] font-bold uppercase text-accent">{openNumbers ? copy.numbersLeft : copy.left}</p>
           <p className={cn("mt-1 font-display text-base font-extrabold tabular-nums text-foreground")}>
             {left === null ? "∞" : left}
           </p>
@@ -81,7 +100,7 @@ export default function BidConfirm({
         disabled={loading}
         className="gold-button h-13 min-h-[52px] w-full gap-2 rounded-2xl text-[15px] font-bold active:scale-[0.98]"
       >
-        {loading ? copy.saving : <span className="flex items-center gap-2"><Zap className="h-4 w-4" />{copy.confirm}</span>}
+        {loading ? copy.saving : <span className="flex items-center gap-2"><Zap className="h-4 w-4" />{fee > 0 ? <>{copy.confirmPaid}<Money amount={fee} /></> : copy.confirm}</span>}
       </Button>
       <Button variant="outline" onClick={onCancel} disabled={loading} className="h-11 w-full rounded-xl font-bold">
         {copy.cancel}

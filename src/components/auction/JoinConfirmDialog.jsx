@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 const fmt = (n) => Number(n || 0).toFixed(2);
 
 /** Asks before the entry fee leaves the wallet: fee, balance now and after. */
-export default function JoinConfirmDialog({ open, onOpenChange, fee, balance, symbol = "$", title, onConfirm }) {
+export default function JoinConfirmDialog({ open, onOpenChange, fee, balance, symbol = "$", title, openNumbers = false, onConfirm }) {
   const { t } = useI18n();
   const j = t.auction.joinConfirm;
   const after = Number(balance || 0) - Number(fee || 0);
@@ -21,7 +21,7 @@ export default function JoinConfirmDialog({ open, onOpenChange, fee, balance, sy
             <div className="space-y-2 text-sm text-muted-foreground">
               {title && <p className="font-medium text-foreground">{title}</p>}
               <p>{j.balance.replace("{before}", `${symbol}${fmt(balance)}`).replace("{after}", `${symbol}${fmt(after)}`)}</p>
-              <p>{j.note}</p>
+              <p>{openNumbers ? j.noteOpenNumbers : j.note}</p>
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>

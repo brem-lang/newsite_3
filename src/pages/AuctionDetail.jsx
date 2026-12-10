@@ -394,6 +394,7 @@ export default function AuctionDetail() {
       balance={balance}
       symbol={symbol}
       title={auction.title}
+      openNumbers={auction.mode === "closest"}
       onConfirm={doJoin}
     />
   );
