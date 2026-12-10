@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronLeft, ChevronRight, ChevronDown, CircleHelp, Mail, MessageCircle, Wallet, Gavel, Trophy,
-  Send, LifeBuoy, LogIn, Loader2, Inbox,
+  Send, LifeBuoy, LogIn, Loader2, Inbox, Phone, Clock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
@@ -46,10 +46,17 @@ const FAQ = [
   },
 ];
 
-/** wa.me link from a stored number ("+63 917 …" → https://wa.me/63917…), or null. */
-const whatsappHref = (value) => {
-  const digits = String(value || "").replace(/\D/g, "");
-  return digits ? `https://wa.me/${digits}` : null;
+/**
+ * WhatsApp contact from a stored value. A number ("+63 917 …") gets a
+ * https://wa.me/63917… link; a handle ("@BidKita111") is shown as text only,
+ * since wa.me links need a phone number.
+ */
+const whatsappContact = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  if (/[a-z]/i.test(raw)) return { label: raw, href: null };
+  const digits = raw.replace(/\D/g, "");
+  return digits ? { label: raw, href: `https://wa.me/${digits}` } : null;
 };
 
 const card = "rounded-2xl bg-card border border-border shadow-sm";
@@ -68,8 +75,13 @@ export default function SupportPage() {
 
   const { data: settingsRows } = useSiteSettings();
   const settings = pickGlobalSettings(settingsRows);
-  const email = settings?.contact_email?.trim() || "";
-  const whatsapp = whatsappHref(settings?.support_whatsapp);
+  // The support email is always the published address (info@bidkita.com),
+  // never Admin → Settings' contact_email. WhatsApp still uses the admin value
+  // when it is set.
+  const site = t.site.contact;
+  const email = site.emailValue;
+  const whatsapp = whatsappContact(settings?.support_whatsapp || site.whatsappValue);
+  const phone = { label: site.phoneValue, href: site.phoneHref };
 
   const { data: tickets = [], isPending: ticketsLoading } = useMyTickets(userId);
   const createTicket = useCreateTicket(userId);
@@ -119,7 +131,7 @@ export default function SupportPage() {
       onToggle={(id) => setOpenId((cur) => (cur === id ? null : id))}
     />
   ) : null;
-  const channels = <Channels s={s} mobile={isMobile} email={email} whatsapp={whatsapp} />;
+  const channels = <Channels s={s} mobile={isMobile} email={email} whatsapp={whatsapp} phone={phone} hours={site.hoursValue} />;
 
   if (isMobile) {
     return (
@@ -321,8 +333,8 @@ function Message({ label, text, mobile, reply = false }) {
   );
 }
 
-function Channels({ s, mobile, email, whatsapp }) {
-  if (!email && !whatsapp) return null;
+function Channels({ s, mobile, email, whatsapp, phone, hours }) {
+  if (!email && !whatsapp && !phone?.label) return null;
   const row = cn("flex items-center gap-3 transition hover:bg-secondary/40 active:bg-secondary/70", mobile ? "px-4 py-3.5" : "px-5 py-4");
   return (
     <section className={cn(mobile ? "rounded-xl bg-card border border-border" : card, "overflow-hidden")}>
@@ -338,17 +350,41 @@ function Channels({ s, mobile, email, whatsapp }) {
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/55" />
           </a>
         )}
-        {whatsapp && (
-          <a href={whatsapp} target="_blank" rel="noreferrer" className={row}>
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-success/15 text-success"><MessageCircle className="h-4 w-4" /></span>
+        {phone?.label && (
+          <a href={phone.href} className={row}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Phone className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-bold text-foreground truncate">{"WhatsApp"}</p>
-              <p className="text-[11px] text-muted-foreground truncate">{s.chatWithUs}</p>
+              <p className="text-[13px] font-bold text-foreground truncate">{s.callUs}</p>
+              <p className="text-[11px] text-muted-foreground truncate">{phone.label}</p>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/55" />
           </a>
         )}
+        {whatsapp && (() => {
+          const inner = (
+            <>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-success/15 text-success"><MessageCircle className="h-4 w-4" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-bold text-foreground truncate">{"WhatsApp"}</p>
+                <p className="text-[11px] text-muted-foreground truncate">{whatsapp.label}</p>
+              </div>
+            </>
+          );
+          return whatsapp.href ? (
+            <a href={whatsapp.href} target="_blank" rel="noreferrer" className={row}>
+              {inner}
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/55" />
+            </a>
+          ) : (
+            <div className={row}>{inner}</div>
+          );
+        })()}
       </div>
+      {hours && (
+        <p className={cn("flex items-center gap-2 border-t border-border text-[11px] text-muted-foreground", mobile ? "px-4 py-3" : "px-5 py-3.5")}>
+          <Clock className="h-3.5 w-3.5 shrink-0" />{s.hoursNote.replace("{hours}", hours)}
+        </p>
+      )}
     </section>
   );
 }

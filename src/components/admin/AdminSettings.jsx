@@ -172,6 +172,7 @@ export default function AdminSettings() {
               <Mail className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-foreground" />
               <Input value={form.contact_email} onChange={(e) => set("contact_email", e.target.value)} type="email" placeholder="support@example.com" className="h-11 border-accent/20 bg-background ps-9 focus-visible:ring-accent/30" />
             </div>
+            <p className="text-xs text-muted-foreground">{t.admin.settings.contactEmailHint}</p>
           </div>
           <div className="space-y-1.5">
             <Label>{t.admin.settings.supportWhatsapp}</Label>

@@ -563,7 +563,7 @@ const translations = {
       awaitingReply: "Our team hasn't replied yet. You'll get a notification when they do.",
       closedNoReply: "This ticket was closed.",
       followUpHint: "Need more help? Send a new message above.",
-      emailUs: "Email support", chatWithUs: "Chat with us",
+      emailUs: "Email support", chatWithUs: "Chat with us", callUs: "Call us", hoursNote: "Support hours: {hours}",
       replyNoticeTitle: "Support replied: {subject}",
       replyNoticeBody: "Our team replied to your support ticket. Open Help & support to read it."
     },
@@ -659,9 +659,14 @@ const translations = {
         email: "Email",
         location: "Location",
         hours: "Support hours",
-        emailValue: "support@bidkita.example",
-        locationValue: "Amman, Jordan",
-        hoursValue: "Sun–Thu, 9:00–18:00"
+        phone: "Phone",
+        whatsapp: "WhatsApp",
+        emailValue: "info@bidkita.com",
+        locationValue: "Davao, PH",
+        hoursValue: "Mon–Fri, 10:00–18:00 (PH time)",
+        phoneValue: "0963 245 6739",
+        phoneHref: "tel:+639632456739",
+        whatsappValue: "@BidKita111"
       },
       footer: {
         about: "Ascending auctions with a fixed entry fee and limited seats. Top up, join, and outbid the competition.",
@@ -1268,6 +1273,7 @@ const translations = {
         superAdmin: "Super admin", adminRole: "Administrator", secureAccess: "Secure admin access", memberSince: "Since",
         siteName: "Site name", tagline: "Tagline", timezone: "Timezone",
         contactEmail: "Contact email",
+        contactEmailHint: "Not shown on the site. The public support email is always info@bidkita.com.",
         supportWhatsapp: "Support WhatsApp number",
         supportContactHint: "The contact email and WhatsApp number are shown on the Help & support page. Leave one empty to hide it.",
         maintenance: "Maintenance mode",

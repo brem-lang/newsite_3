@@ -1,13 +1,16 @@
 import React from "react";
-import { CheckCircle2, Mail, MapPin, Clock } from "lucide-react";
+import { CheckCircle2, Mail, MapPin, Clock, Phone, MessageCircle } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
 export default function AboutBlock() {
   const { t } = useI18n();
+  const c = t.site.contact;
   const cards = [
-    { icon: Mail, label: t.site.contact.email, value: t.site.contact.emailValue },
-    { icon: MapPin, label: t.site.contact.location, value: t.site.contact.locationValue },
-    { icon: Clock, label: t.site.contact.hours, value: t.site.contact.hoursValue }
+    { icon: Mail, label: c.email, value: c.emailValue, href: `mailto:${c.emailValue}` },
+    { icon: Phone, label: c.phone, value: c.phoneValue, href: c.phoneHref },
+    { icon: MessageCircle, label: c.whatsapp, value: c.whatsappValue },
+    { icon: MapPin, label: c.location, value: c.locationValue },
+    { icon: Clock, label: c.hours, value: c.hoursValue, wide: true }
   ];
   return (
     <section id="about" className="max-w-6xl mx-auto px-4 sm:px-6 pb-8 sm:pb-14 scroll-mt-20">
@@ -26,15 +29,21 @@ export default function AboutBlock() {
         <div id="contact" className="native-panel rounded-xl p-4 sm:p-7 scroll-mt-20">
           <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight text-foreground">{t.site.contact.title}</h2>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1 hidden sm:block">{t.site.contact.subtitle}</p>
-          <div className="mt-3 sm:mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-            {cards.map((c, i) => {
-              const Icon = c.icon;
-              return (
-                <div key={i} className="rounded-lg border border-border bg-muted/50 p-2.5 sm:p-3.5 space-y-1">
+          <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+            {cards.map((card, i) => {
+              const Icon = card.icon;
+              const body = (
+                <>
                   <Icon className="w-4 h-4 text-primary" />
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{c.label}</p>
-                  <p className="font-bold text-xs text-foreground break-words">{c.value}</p>
-                </div>
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{card.label}</p>
+                  <p className="font-bold text-xs text-foreground break-words">{card.value}</p>
+                </>
+              );
+              const cls = "block rounded-lg border border-border bg-muted/50 p-2.5 sm:p-3.5 space-y-1" + (card.wide ? " col-span-2" : "");
+              return card.href ? (
+                <a key={i} href={card.href} className={cls + " transition-colors hover:border-primary/40 hover:bg-muted"}>{body}</a>
+              ) : (
+                <div key={i} className={cls}>{body}</div>
               );
             })}
           </div>
