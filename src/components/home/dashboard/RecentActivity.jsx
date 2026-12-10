@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Gavel, Lock, Radio } from "lucide-react";
+import { Gavel, Radio } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useNow } from "@/lib/useNow";
 import ActivityList from "@/components/home/dashboard/ActivityList";
@@ -45,8 +45,6 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
         const auction = auctionsById[b.auction_id];
         const ts = new Date(b.created_date || 0).getTime();
         const mine = !!userId && !!b.mine;
-        // null = someone else's number in a sealed round: never shown.
-        const sealed = b.amount == null;
         const fresh = now - ts < FRESH_MS;
         return (
           <li key={b.id}>
@@ -77,16 +75,17 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
                   {ago(ts, now, t)}
                 </span>
               </span>
-              {sealed ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-                  <Lock className="h-3 w-3" aria-hidden="true" />
-                  {t.dash.sealedBid}
+              {/* Open Numbers: every number is public; a duplicate shows as cancelled. */}
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className={cn("text-sm font-extrabold tabular-nums", b.burned ? "text-muted-foreground line-through" : "text-primary")}>
+                  {b.amount == null ? "—" : `${t.common.currency}${Number(b.amount).toFixed(2)}`}
                 </span>
-              ) : (
-                <span className="shrink-0 text-sm font-extrabold text-primary tabular-nums">
-                  {t.common.currency}{Number(b.amount || 0).toFixed(2)}
-                </span>
-              )}
+                {b.burned ? (
+                  <span className="rounded-full bg-secondary px-1.5 py-px text-[9px] font-bold uppercase text-muted-foreground">
+                    {t.auction.sealedBurnedTag || "Cancelled"}
+                  </span>
+                ) : null}
+              </span>
             </Link>
           </li>
         );
@@ -97,7 +96,7 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
 
 /**
  * Recent activity on /home: "Live bids" (everyone's bids on live auctions,
- * names hidden; other people's sealed numbers show as "Sealed") and "Your wallet" (the
+ * names hidden, every number shown; cancelled numbers are tagged) and "Your wallet" (the
  * user's own transactions). `fill` makes the list take the parent's height
  * and scroll inside it (desktop, beside the spotlight).
  */

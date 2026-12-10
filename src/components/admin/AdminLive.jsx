@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { Radio, Users, Gavel, Trophy, Square, Flame, Maximize2, Coins, Hash } from "lucide-react";
+import { Radio, Users, Gavel, Trophy, Square, Flame, Maximize2, Coins, Hash, Ban } from "lucide-react";
+import { cancelAuction, endedMessage } from "@/lib/auctionLifecycle";
 import { base44 } from "@/api/base44Client";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminUserMap, adminLookups, warmAdmin } from "@/lib/queries/admin";
@@ -123,7 +124,21 @@ export default function AdminLive() {
     try {
       const result = await base44.functions.invoke("closeAuction", { auction_id: a.id });
       if (result?.data?.error) throw new Error(result.data.error);
-      toast.success(t.admin.live.ended);
+      toast.success(endedMessage(t, result?.data, t.admin.live.ended));
+      loadAuctions();
+    } catch (e) {
+      toast.error(e.message || "Error");
+    } finally {
+      setEnding(null);
+    }
+  };
+
+  const cancelNow = async (a) => {
+    if (!(await askConfirm({ title: format(t.admin.confirm.cancelTitle, { title: a.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true }))) return;
+    setEnding(a.id);
+    try {
+      await cancelAuction(a.id);
+      toast.success(t.admin.lifecycle.cancelled);
       loadAuctions();
     } catch (e) {
       toast.error(e.message || "Error");
@@ -166,6 +181,7 @@ export default function AdminLive() {
               ending={ending === a.id}
               onOpen={() => setOpenId(a.id)}
               onEnd={() => endNow(a)}
+              onCancel={() => cancelNow(a)}
             />
           ))}
         </div>
@@ -186,7 +202,7 @@ export default function AdminLive() {
   );
 }
 
-function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, onEnd }) {
+function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, onEnd, onCancel }) {
   const s = useLiveAuctionStats(a, data?.bids || [], data?.credits || [], data?.txns || []);
   const remaining = a.end_time ? Math.max(0, new Date(a.end_time).getTime() - now) : 0;
   const target = closeQuota(a);
@@ -292,6 +308,9 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
         </Button>
         <Button variant="destructive" className="gap-2" onClick={onEnd} disabled={ending}>
           <Square className="w-4 h-4" />{ending ? t.auction.joining : t.admin.live.endNow}
+        </Button>
+        <Button variant="outline" className="col-span-2 gap-2 border-destructive/40 text-destructive hover:bg-destructive/10" onClick={onCancel} disabled={ending}>
+          <Ban className="w-4 h-4" />{t.admin.lifecycle.cancel}
         </Button>
       </div>
     </div>

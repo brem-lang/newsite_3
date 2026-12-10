@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { Plus, Pencil, Trash2, Clock, Star, Trophy, Users, Flame, CheckCircle2, Search, Download, FileText, BarChart3, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, RefreshCw, Play, Square, RotateCcw, Archive } from "lucide-react";
+import { Plus, Pencil, Trash2, Clock, Star, Trophy, Users, Flame, CheckCircle2, Search, Download, FileText, BarChart3, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, RefreshCw, Play, Square, RotateCcw, Archive, Ban } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminData, useAdminPage, adminPageQuery, firstPage, useAdminUserMap, useAdminUsersByIds, adminSection, auctionCountsQuery, endedAuctionsQuery, fetchEndedAuctions, warmAdmin, adminLookups } from "@/lib/queries/admin";
@@ -8,7 +8,7 @@ import { adminKeys } from "@/lib/queries/keys";
 import { logAdminAction } from "@/lib/adminAudit";
 import { useI18n } from "@/lib/i18n";
 import { formatDuration } from "@/lib/auction";
-import { adminStatus, allowedStatuses, actionFor, canDelete, runLifecycle, LifecycleConflict } from "@/lib/auctionLifecycle";
+import { adminStatus, allowedStatuses, actionFor, canDelete, runLifecycle, LifecycleConflict, cancelAuction, endedMessage } from "@/lib/auctionLifecycle";
 import AuctionFormDialog from "@/components/admin/AuctionFormDialog";
 import AuctionBidsLog from "@/components/admin/AuctionBidsLog";
 import { Button } from "@/components/ui/button";
@@ -177,6 +177,21 @@ export default function AdminAuctions() {
    * relaunchAuction, archiveAuction). Each asks first; a 409 means someone
    * else moved the auction already, so the list is refreshed.
    */
+  /** Cancel an open or live auction: no winner, everyone refunded in full. */
+  const cancelOne = async (auction) => {
+    if (!(await askConfirm({ title: format(t.admin.confirm.cancelTitle, { title: auction.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true }))) return;
+    setChangingId(auction.id);
+    try {
+      await cancelAuction(auction.id);
+      toast.success(L.cancelled);
+    } catch (e) {
+      toast.error(e instanceof LifecycleConflict ? `${e.message} ${L.conflict}` : e.message || "Error");
+    } finally {
+      setChangingId(null);
+      load();
+    }
+  };
+
   const transition = async (auction, to) => {
     const action = actionFor(auction.status, to);
     if (!action) return;
@@ -189,8 +204,9 @@ export default function AdminAuctions() {
     if (!(await askConfirm(confirmFor))) return;
     setChangingId(auction.id);
     try {
-      await runLifecycle(action, auction.id);
-      toast.success({ startAuction: L.started, closeAuction: L.ended, relaunchAuction: L.relaunched, archiveAuction: L.archivedDone }[action]);
+      const result = await runLifecycle(action, auction.id);
+      const done = { startAuction: L.started, closeAuction: L.ended, relaunchAuction: L.relaunched, archiveAuction: L.archivedDone }[action];
+      toast.success(action === "closeAuction" ? endedMessage(t, result, done) : done);
     } catch (e) {
       toast.error(e instanceof LifecycleConflict ? `${e.message} ${L.conflict}` : e.message || "Error");
     } finally {
@@ -419,6 +435,11 @@ export default function AdminAuctions() {
                         {a.status === "live" && (
                           <Button variant="destructive" size="sm" onClick={() => transition(a, "ended")} disabled={changingId === a.id}>
                             <Square className="w-4 h-4" />{t.admin.live?.endNow || t.auction.statusEnded}
+                          </Button>
+                        )}
+                        {(a.status === "open" || a.status === "live") && (
+                          <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => cancelOne(a)} disabled={changingId === a.id} title={L.cancel}>
+                            <Ban className="w-4 h-4" /><span className="hidden lg:inline">{L.cancel}</span>
                           </Button>
                         )}
                         {/* Ended / cancelled rows: Relaunch and Archive replace End now. */}

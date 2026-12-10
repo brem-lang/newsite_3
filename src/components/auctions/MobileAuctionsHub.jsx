@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight, Wallet as WalletIcon, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money } from "@/lib/currency";
-import { effectiveStatus, timeRemaining, formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { useNow } from "@/lib/useNow";
 import { Image } from "@/components/ui/image";
@@ -325,7 +325,7 @@ function MobileTile({ auction, yourBid, symbol, t, arrowCls }) {
         </div>
          <div className="mt-auto pt-2 border-t border-border/70 flex flex-col gap-1.5">
           {yourBid != null && (
-            <p className="text-[10px] font-bold text-accent truncate">{t.auction.yourBid}: {symbol}{yourBid.toFixed(2)}</p>
+            <p className="text-[10px] font-bold text-accent truncate">{yourBidText(t, yourBid, symbol, auction)}</p>
           )}
           <div className="flex items-baseline justify-between gap-2 min-w-0">
             <span className="text-[9px] uppercase tracking-wider text-muted-foreground shrink-0">{t.auction[displayPriceKey(auction, status)]}</span>

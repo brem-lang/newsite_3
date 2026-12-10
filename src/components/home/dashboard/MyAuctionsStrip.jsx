@@ -4,7 +4,7 @@ import { ChevronRight, Clock, Gavel, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Image } from "@/components/ui/image";
 import LiveCountdown from "@/components/auction/LiveCountdown";
-import { effectiveStatus, startHint } from "@/lib/auction";
+import { effectiveStatus, startHint, yourBidText } from "@/lib/auction";
 import { seatsOf, seatsLeftOf, fill } from "@/lib/homeHighlights";
 import { cn } from "@/lib/utils";
 import ScrollRow from "@/components/ui/ScrollRow";
@@ -103,7 +103,7 @@ export default function MyAuctionsStrip({ items = [] }) {
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
                   {myBid != null
-                    ? `${t.auction.yourBid}: ${t.common.currency}${Number(myBid).toFixed(2)}`
+                    ? yourBidText(t, myBid, t.common.currency, auction)
                     : live
                       ? d.noBidYet
                       : startHint(auction, { firstJoin: d.startsOnFirstJoin, startsAt: d.startsAt })}

@@ -10,7 +10,7 @@ import {
 import { Timer, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useWallet } from "@/lib/useWallet";
-import { effectiveStatus, timeRemaining } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, myBidsByAuction } from "@/lib/auction";
 import PullToRefresh from "@/components/PullToRefresh";
 import WalletCard from "@/components/home/dashboard/WalletCard";
 import MyBidsList from "@/components/home/dashboard/MyBidsList";
@@ -55,15 +55,11 @@ export default function Dashboard() {
   );
   const reload = useRefreshAuctionLists();
 
-  const myBidByAuction = useMemo(() => {
-    const mine = {};
-    bids.forEach((b) => {
-      if (b.archived || b.user_id !== user?.id) return;
-      if (mine[b.auction_id] == null || b.amount > mine[b.auction_id])
-        mine[b.auction_id] = b.amount;
-    });
-    return mine;
-  }, [bids, user?.id]);
+  // Open Numbers: lowest valid number (or "all cancelled"); other modes: highest bid.
+  const myBidByAuction = useMemo(
+    () => myBidsByAuction(bids, user?.id, auctionsById),
+    [bids, user?.id, auctionsById],
+  );
 
   const live = useMemo(() => auctions.filter((a) => effectiveStatus(a) === "live"), [auctions]);
   const open = useMemo(() => auctions.filter((a) => effectiveStatus(a) === "open"), [auctions]);

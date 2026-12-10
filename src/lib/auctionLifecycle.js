@@ -55,3 +55,19 @@ export async function runLifecycle(action, auctionId) {
   if (error || (res?.status || 200) >= 400) throw new Error(error || "Request failed");
   return res.data;
 }
+
+/** Admin cancel of an open or live auction: no winner, full refund of the round. */
+export const cancelAuction = (auctionId) => runLifecycle("voidAuction", auctionId);
+
+/**
+ * Toast text after "End now". Below the minimum the server ends the round
+ * with no winner and refunds everyone, so the admin is told that instead.
+ */
+export function endedMessage(t, result, fallback) {
+  if (result?.no_winner) {
+    return String(t.admin.lifecycle.endedNoWinner || "")
+      .replace("{needed}", String(result.needed ?? ""))
+      .replace("{active}", String(result.active ?? 0));
+  }
+  return fallback;
+}

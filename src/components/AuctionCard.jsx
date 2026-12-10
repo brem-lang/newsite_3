@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money } from "@/lib/currency";
-import { formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey } from "@/lib/auction";
+import { formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { Image } from "@/components/ui/image";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,7 @@ export default function AuctionCard({ auction, yourBid }) {
         <div className="mt-auto flex items-end justify-between pt-3 border-t border-border/60">
           <div>
             {yourBid != null && (
-              <p className="text-[10px] font-bold text-primary">{t.auction.yourBid}: {symbol}{yourBid.toFixed(2)}</p>
+              <p className="text-[10px] font-bold text-primary">{yourBidText(t, yourBid, symbol, auction)}</p>
             )}
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{t.auction[displayPriceKey(auction, status)]}</p>
             <p className="font-display text-2xl font-extrabold text-primary"><Money amount={displayPrice(auction, status)} codeClassName="text-primary/60" /></p>

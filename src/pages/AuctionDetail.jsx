@@ -195,7 +195,9 @@ export default function AuctionDetail() {
     }
     const amt = Number(amount ?? bidAmount);
     if (sealed) {
-      const bad = validClosestAmount(auction, amt);
+      const bad = validClosestAmount(auction, amt, bidState);
+      // A cancelled number gets the same "closest free number" offer as a server refusal.
+      if (bad === "errNumberBurned") { if (!isAuto) suggestFreeNumber(amt, "number_burned"); return false; }
       if (bad) { toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`)); return false; }
     } else if (!amt || amt < nextBid) {
       if (!isAuto) toast.error(t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`));

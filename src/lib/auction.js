@@ -179,7 +179,7 @@ export function numberPool(auction, usedNumbers = 0) {
  * Validates a sealed number client-side (the database re-checks it).
  * Returns null when valid, otherwise an error code.
  */
-export function validClosestAmount(auction, amount) {
+export function validClosestAmount(auction, amount, bidState) {
   const amt = Number(amount);
   if (!Number.isFinite(amt) || amt <= 0) return "errOutOfRange";
   // Integer-cent math avoids float artefacts like 0.3 / 0.1 = 2.9999999.
@@ -188,6 +188,15 @@ export function validClosestAmount(auction, amount) {
   // $0.01 up to one cent below the selling price; the price itself is refused.
   const targetCents = Math.round(Number(auction?.target_price || 0) * 100);
   if (cents < 1 || (targetCents > 0 && cents >= targetCents)) return "errOutOfRange";
+  // With the player's bid state, also refuse a number that is already
+  // cancelled and one they already submitted, before any confirm screen.
+  // The server refuses both too; this only saves the round trip.
+  if (bidState) {
+    const same = (n) => Math.round(Number(n) * 100) === cents;
+    const mine = bidState.mine || [];
+    if ((bidState.burned || []).some(same) || mine.some((m) => m.burned && same(m.amount))) return "errNumberBurned";
+    if (mine.some((m) => same(m.amount))) return "errDuplicateOwn";
+  }
   return null;
 }
 
@@ -233,7 +242,7 @@ export function openNumbersQuota(auction, bidState) {
   const extraLeft = Math.max(cap - Math.max(used, freeTotal), 0);
   const reached = used >= cap;
   const nextFee = !reached && used >= freeTotal ? extraPrice : 0;
-  return { used, freeQuota, freeLeft, extraPrice, extraMax, extraUsed, extraLeft, cap, reached, nextFee };
+  return { used, freeQuota, freeTotal, freeLeft, extraPrice, extraMax, extraUsed, extraLeft, cap, reached, nextFee };
 }
 
 
@@ -263,4 +272,41 @@ export function startHint(auction, { firstJoin, startsAt }) {
   if (!at || Number.isNaN(at.getTime())) return firstJoin;
   const date = at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (startsAt || "Starts {date}").replace("{date}", date);
+}
+
+/** Marker for "every number this player submitted here was cancelled". */
+export const BID_CANCELLED = "cancelled";
+
+/**
+ * The value cards show as "Your bid" for each auction, from the player's own
+ * bid rows ({ auction_id, user_id, amount, archived, burned }).
+ * Open Numbers: the LOWEST valid (not cancelled) number, since the lowest
+ * unique number wins; BID_CANCELLED when every number was cancelled.
+ * Other modes: the highest bid.
+ */
+export function myBidsByAuction(bids, userId, auctionsById = {}) {
+  const best = {};
+  const sawCancelled = {};
+  for (const b of bids || []) {
+    if (b.archived || !userId || b.user_id !== userId) continue;
+    const id = b.auction_id;
+    const amount = Number(b.amount);
+    if (isClosestMode(auctionsById[id])) {
+      if (b.burned) { sawCancelled[id] = true; continue; }
+      if (best[id] == null || amount < best[id]) best[id] = amount;
+    } else if (best[id] == null || amount > best[id]) {
+      best[id] = amount;
+    }
+  }
+  for (const id of Object.keys(sawCancelled)) if (best[id] == null) best[id] = BID_CANCELLED;
+  return best;
+}
+
+/** "Your bid: $12.34", "Your best number: $0.42" or "All your numbers were cancelled". */
+export function yourBidText(t, value, symbol, auction) {
+  if (value == null) return null;
+  const A = t.auction;
+  if (value === BID_CANCELLED) return A.yourNumbersCancelled || "All your numbers were cancelled";
+  const label = isClosestMode(auction) ? A.yourBestNumber || A.yourBid : A.yourBid;
+  return `${label}: ${symbol || ""}${Number(value).toFixed(2)}`;
 }

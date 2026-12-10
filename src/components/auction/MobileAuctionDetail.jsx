@@ -202,7 +202,7 @@ export default function MobileAuctionDetail({
       // Check the number before the confirm screen, on the value that will
       // actually be sent (rounded to whole cents).
       const snapped = snapToStep(auction, bidAmount);
-      const bad = validClosestAmount(auction, snapped || bidAmount);
+      const bad = validClosestAmount(auction, snapped || bidAmount, bidState);
       if (bad) {
         toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol || "$"}${maxOpenNumber(auction).toFixed(2)}`));
         return;

@@ -7,7 +7,7 @@ export const BID_PAGE = 50;
 const RECENT_BIDS = 20;
 const RECENT_BIDS_POLL_MS = 15_000;
 const RECENT_BIDS_THROTTLE_MS = 1000;
-const BID_SUMMARY_FIELDS = "auction_id,user_id,amount,archived";
+const BID_SUMMARY_FIELDS = "auction_id,user_id,amount,archived,burned";
 const BID_STATE_THROTTLE_MS = 1500;
 const SEALED_BID_STATE_POLL_MS = 5000;
 const EMPTY_BID_STATE = { burned: [], mine: [] };
@@ -126,6 +126,7 @@ export const bidQueries = {
           created_date: r.created_date,
           mine: !!r.is_mine,
           amount: r.amount ?? null,
+          burned: !!r.burned,
         }));
       },
       staleTime: 15_000,
@@ -150,8 +151,9 @@ export function useAuctionList(viewer, limit, options = {}) {
 /**
  * Live bid feed for /home. The list always comes from the server function
  * (it decides which amounts may be shown), so a realtime bid event only
- * triggers a re-read, at most once per window. Realtime never delivers other
- * people's sealed bids (row-level security), so a slow poll picks those up.
+ * triggers a re-read, at most once per window. Every amount is public; realtime
+ * still never delivers other people's live Open Numbers rows (row-level
+ * security), so a slow poll picks those up.
  */
 export function useRecentBids(viewer, auctionIds = []) {
   const qc = useQueryClient();

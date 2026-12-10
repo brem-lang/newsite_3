@@ -5,7 +5,7 @@ import { useWallet } from "@/lib/useWallet";
 import { useAuctionList, useBidSummary, useSyncAuctions, useRefreshAuctionLists } from "@/lib/queries/auctions";
 import { Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, myBidsByAuction } from "@/lib/auction";
 import DashboardStrip from "@/components/auctions/DashboardStrip";
 import AuctionFilters from "@/components/auctions/AuctionFilters";
 import AuctionCard from "@/components/AuctionCard";
@@ -59,16 +59,14 @@ export default function Auctions() {
 
   const bidsByAuction = useMemo(() => {
     const total = {};
-    const mine = {};
     bids.forEach((b) => {
       if (b.archived) return; // bids from a previous round live in the archive
       total[b.auction_id] = (total[b.auction_id] || 0) + 1;
-      if (b.user_id === user?.id) {
-        if (mine[b.auction_id] == null || b.amount > mine[b.auction_id]) mine[b.auction_id] = b.amount;
-      }
     });
-    return { total, mine };
-  }, [bids, user?.id]);
+    // Open Numbers: lowest valid number (or "all cancelled"); other modes: highest bid.
+    const byId = Object.fromEntries(auctions.map((a) => [a.id, a]));
+    return { total, mine: myBidsByAuction(bids, user?.id, byId) };
+  }, [bids, auctions, user?.id]);
 
   // "My bids" covers every auction the user is part of: seats they bought and
   // auctions they already bid in.

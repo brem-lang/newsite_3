@@ -337,6 +337,88 @@ function closeQuota(a: Row): number {
   return Number(a["min_participants"] || 0) || Number(a["max_subscribers"] || 0);
 }
 
+/**
+ * Players who count toward the minimum. Open Numbers: only players with at
+ * least one valid (not cancelled) number; idle joiners never count. Other
+ * modes: everyone who joined.
+ */
+async function activeParticipants(a: Row): Promise<number> {
+  if (!isClosest(a)) return a["subscriber_ids"]?.length || 0;
+  const { data: active } = await admin.rpc("open_numbers_active_count", { _auction_id: a["id"] });
+  return Number(active || 0);
+}
+
+const VOID_COPY: Record<string, { title: string; what: string }> = {
+  not_enough_participants: {
+    title: "No winner this round",
+    what: "did not reach the minimum number of participants, so there is no winner",
+  },
+  cancelled_by_admin: { title: "Auction cancelled", what: "was cancelled" },
+};
+
+/**
+ * Ends a round with NO winner and refunds everything paid into it (entry fee,
+ * per-number fees, extra numbers including cancelled ones). The claim
+ * (status -> voiding) is atomic, so only one caller refunds; any other caller
+ * gets null. Used by the restart cap, an admin "End now" below the minimum,
+ * and an admin cancel.
+ */
+async function voidRoundWithRefund(
+  a: Row,
+  opts: {
+    reason: string;
+    source: Source;
+    actor?: Row;
+    endTime?: string;
+    fromStatuses?: string[];
+    event?: string;
+    details?: Row;
+  },
+): Promise<Row | null> {
+  let claim = admin
+    .from("auctions")
+    .update({ status: "voiding" })
+    .eq("id", a["id"])
+    .in("status", opts.fromStatuses || ["live"]);
+  if (opts.endTime) claim = claim.eq("end_time", opts.endTime);
+  const { data: claimed } = await claim.select("id");
+  if (!claimed?.length) return null;
+
+  const { data: res } = await admin.rpc("void_auction_refund", {
+    _auction_id: a["id"],
+    _reason: opts.reason,
+  });
+  const copy = VOID_COPY[opts.reason] || VOID_COPY.cancelled_by_admin;
+  for (const uid of (a["subscriber_ids"] || []) as string[]) {
+    await notify({
+      user_id: uid,
+      title: copy.title,
+      body: `"${a["title"]}" ${copy.what}. Your entry fee and every number fee (including cancelled numbers) were refunded to your wallet.`,
+      type: "announcement",
+      auction_id: a["id"],
+    });
+  }
+  await releaseHolds(a, null);
+  await logBidEvent({
+    auction_id: a["id"],
+    user_id: null,
+    event: "void",
+    outcome: "voided",
+    reason: opts.event || opts.reason,
+    mode: a["mode"] || "highest",
+    round: Number(a["round"] || 1),
+    severity: "warning",
+    details: { ...(opts.details || {}), refund: res ?? null },
+  });
+  await recordRound(a, "voided");
+  await logLifecycle("auction.voided", a, opts.source, opts.actor ?? null, {
+    reason: opts.reason,
+    ...(opts.details || {}),
+    refund: res ?? null,
+  });
+  return (res as Row) ?? { ok: true };
+}
+
 async function ensureAuctionState(a: Row): Promise<Row> {
   if (!a || ["ended", "voided", "voiding", "archived"].includes(a["status"])) return a;
 
@@ -394,11 +476,7 @@ async function ensureAuctionState(a: Row): Promise<Row> {
     const timeUp = now >= new Date(a["end_time"]);
     // Open Numbers: only players with at least one valid number count as
     // active; idle joiners never count toward the minimum.
-    let joined = a["subscriber_ids"]?.length || 0;
-    if (timeUp && isClosest(a) && quota > 0) {
-      const { data: active } = await admin.rpc("open_numbers_active_count", { _auction_id: a["id"] });
-      joined = Number(active || 0);
-    }
+    const joined = timeUp && quota > 0 ? await activeParticipants(a) : 0;
     const seatsFull = quota > 0 ? joined >= quota : true;
     if (timeUp && seatsFull) {
       return settleAuction(a);
@@ -410,45 +488,13 @@ async function ensureAuctionState(a: Row): Promise<Row> {
       // A round can only restart a limited number of times. Once the cap is
       // reached the round is voided and every participant is refunded once.
       if (maxRestarts > 0 && nextCount > maxRestarts) {
-        const { data: claimed } = await admin
-          .from("auctions")
-          .update({ status: "voiding" })
-          .eq("id", a["id"])
-          .eq("status", "live")
-          .eq("end_time", a["end_time"])
-          .select("id");
-        if (claimed?.length) {
-          const { data: res } = await admin.rpc("void_auction_refund", {
-            _auction_id: a["id"],
-            _reason: "not_enough_participants",
-          });
-          for (const uid of (a["subscriber_ids"] || []) as string[]) {
-            await notify({
-              user_id: uid,
-              title: "Auction cancelled",
-              body: `"${a["title"]}" did not reach the minimum number of participants. Your entry fee and bid fees were refunded to your wallet.`,
-              type: "announcement",
-              auction_id: a["id"],
-            });
-          }
-          await releaseHolds(a, null);
-          await logBidEvent({
-            auction_id: a["id"],
-            user_id: null,
-            event: "void",
-            outcome: "voided",
-            reason: "restart_cap_reached",
-            mode: a["mode"] || "highest",
-            round: Number(a["round"] || 1),
-            severity: "warning",
-            details: { restarts: nextCount, max_restarts: maxRestarts, refund: res ?? null },
-          });
-          await recordRound(a, "voided");
-          await logLifecycle("auction.voided", a, "system", null, {
-            reason: "not_enough_participants",
-            restarts: nextCount,
-          });
-        }
+        await voidRoundWithRefund(a, {
+          reason: "not_enough_participants",
+          source: "system",
+          endTime: String(a["end_time"]),
+          event: "restart_cap_reached",
+          details: { restarts: nextCount, max_restarts: maxRestarts },
+        });
         return (await getRow("auctions", a["id"])) || { ...a, status: "voided" };
       }
 
@@ -1978,6 +2024,33 @@ async function closeAuction(actor: Row, body: Payload) {
   if (!auction) return fail("not_found", 404);
   if (auction["status"] !== "live") return fail("Only a live auction can be closed", 409);
 
+  // Below the minimum there can be no winner: end the round as "no winner"
+  // and refund everyone in full, exactly like the timer would.
+  const quota = closeQuota(auction);
+  if (quota > 0) {
+    const active = await activeParticipants(auction);
+    if (active < quota) {
+      const refund = await voidRoundWithRefund(auction, {
+        reason: "not_enough_participants",
+        source: "admin",
+        actor,
+        event: "admin_end_below_minimum",
+        details: { active, needed: quota },
+      });
+      if (!refund) return fail("This auction was closed by someone else.", 409);
+      return ok({
+        auction_id: auction["id"],
+        status: "voided",
+        winner_id: null,
+        no_winner: true,
+        reason: "not_enough_participants",
+        active,
+        needed: quota,
+        refund,
+      });
+    }
+  }
+
   const settled = await settleAuction(auction, "admin", actor);
   return ok({
     auction_id: settled["id"],
@@ -2307,22 +2380,18 @@ async function voidAuction(actor: Row, body: Payload) {
   if (!auctionId) return fail("Missing auction_id");
   const a = await getRow("auctions", auctionId);
   if (!a) return fail("not_found", 404);
-  const { data: res } = await admin.rpc("void_auction_refund", {
-    _auction_id: auctionId,
-    _reason: body["reason"] ? String(body["reason"]) : "cancelled_by_admin",
-  });
-  for (const uid of (a["subscriber_ids"] || []) as string[]) {
-    await notify({
-      user_id: uid,
-      title: "Auction cancelled",
-      body: `"${a["title"]}" was cancelled. Your entry fee and every number fee (including cancelled numbers) were refunded to your wallet.`,
-      type: "announcement",
-      auction_id: a["id"],
-    });
+  if (!["open", "live"].includes(a["status"])) {
+    return fail("Only an open or live auction can be cancelled", 409);
   }
-  await recordRound(a, "voided");
-  await logLifecycle("auction.voided", a, "admin", actor, { reason: body["reason"] || "cancelled_by_admin", refund: res ?? null });
-  return ok({ refund: res ?? null });
+  const refund = await voidRoundWithRefund(a, {
+    reason: "cancelled_by_admin",
+    source: "admin",
+    actor,
+    fromStatuses: ["open", "live"],
+    details: body["reason"] ? { note: String(body["reason"]) } : {},
+  });
+  if (!refund) return fail("This auction was changed by someone else.", 409);
+  return ok({ refund });
 }
 
 /**

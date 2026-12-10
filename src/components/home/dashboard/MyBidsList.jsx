@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { effectiveStatus } from "@/lib/auction";
+import { effectiveStatus, yourBidText } from "@/lib/auction";
 import LiveCountdown from "@/components/auction/LiveCountdown";
 import { cn } from "@/lib/utils";
 import ScrollRow from "@/components/ui/ScrollRow";
@@ -76,7 +76,7 @@ export default function MyBidsList({ items = [], loading, row = false, moving = 
               <span className="block truncate text-[13px] font-bold text-foreground">{auction.title}</span>
               <span className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">
                 {myBid != null
-                  ? `${t.auction.yourBid}: ${t.common.currency}${Number(myBid).toFixed(2)}`
+                  ? yourBidText(t, myBid, t.common.currency, auction)
                   : `${auction.subscriber_ids?.length || 0}/${auction.max_subscribers} ${t.auction.seats}`}
               </span>
             </span>
