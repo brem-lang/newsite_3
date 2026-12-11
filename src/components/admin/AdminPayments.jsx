@@ -147,9 +147,9 @@ export default function AdminPayments() {
   if (loading) return null;
 
   const cards = [
-    { icon: Wallet, label: t.admin.payments.totalDeposits, value: `${t.common.currency}${stats.deposits.toFixed(0)}`, tint: "bg-success/10 text-success" },
-    { icon: Receipt, label: t.admin.payments.entryFees, value: `${t.common.currency}${stats.fees.toFixed(0)}`, tint: "bg-destructive/10 text-destructive" },
-    { icon: SlidersHorizontal, label: t.admin.payments.adjustments, value: `${t.common.currency}${stats.adjustments.toFixed(0)}`, tint: "bg-info/10 text-info" }
+    { icon: Wallet, label: t.admin.payments.totalDeposits, value: formatMoney(stats.deposits), tint: "bg-success/10 text-success" },
+    { icon: Receipt, label: t.admin.payments.entryFees, value: formatMoney(stats.fees), tint: "bg-destructive/10 text-destructive" },
+    { icon: SlidersHorizontal, label: t.admin.payments.adjustments, value: formatMoney(stats.adjustments), tint: "bg-info/10 text-info" }
   ];
 
   const typeLabel = (type) => ({
@@ -193,7 +193,7 @@ export default function AdminPayments() {
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
               <XAxis dataKey="label" interval={5} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={{ stroke: "hsl(var(--border))" }} />
               <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={40} />
-              <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12 }} formatter={(v) => `${t.common.currency}${Number(v).toFixed(0)}`} />
+              <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12 }} formatter={(v) => formatMoney(v)} />
               <Area type="monotone" dataKey="deposits" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gDep)" dot={false} />
               <Area type="monotone" dataKey="fees" stroke="hsl(var(--destructive))" strokeWidth={2} fill="url(#gFee)" dot={false} />
             </AreaChart>

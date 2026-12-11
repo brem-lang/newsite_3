@@ -83,7 +83,7 @@ export const prefetch = (qc) => warmAdmin(qc, revenueQuery(DEFAULT_RANGE));
 
 export default function AdminRevenue() {
   const { t } = useI18n();
-  const { format, code } = useCurrency();
+  const { format } = useCurrency();
   const [range, setRange] = useState(DEFAULT_RANGE);
   // One cached report per range (ledger summed in SQL); filters/sorting below are in-memory over auctions.
   const { data, isPending: loading, isFetching: refreshing, refresh, dataUpdatedAt } = useAdminData(
@@ -303,7 +303,7 @@ export default function AdminRevenue() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={DollarSign} label={L.grossIncome || "Gross income"} value={format(totals.income)} hint={`${code} · ${filtered.length} ${L.auctions || "auctions"}`} />
+        <Kpi icon={DollarSign} label={L.grossIncome || "Gross income"} value={format(totals.income)} hint={`${filtered.length} ${L.auctions || "auctions"}`} />
         <Kpi icon={Package} label={L.totalCost || "Total cost"} value={format(totals.costs)} tone="bad" hint={`${L.productCost || "Product"} ${format(totals.productCost)} · ${L.refunds || "Refunds"} ${format(totals.refunds)}`} />
         <Kpi icon={totals.net >= 0 ? TrendingUp : TrendingDown} label={L.netProfit || "Net profit"} value={format(totals.net)} tone={totals.net >= 0 ? "good" : "bad"} />
         <Kpi icon={Percent} label={L.margin || "Profit margin"} value={`${totals.margin.toFixed(1)}%`} hint={`ROI ${totals.roi.toFixed(1)}% · ${L.arpu || "Income per seat"} ${format(totals.arpu)}`} />

@@ -1,13 +1,14 @@
 import React from "react";
 import { Flame, Users, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { formatMoney } from "@/lib/currency";
 
 export default function HomeStats({ liveCount, seatsFilled, topBid }) {
   const { t } = useI18n();
   const rows = [
     { icon: Flame, label: t.site.stats.live, value: liveCount },
     { icon: Users, label: t.site.stats.seats, value: seatsFilled },
-    { icon: Gavel, label: t.site.stats.topBid, value: `${t.common.currency}${topBid.toFixed(0)}` }
+    { icon: Gavel, label: t.site.stats.topBid, value: formatMoney(topBid) }
   ];
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">

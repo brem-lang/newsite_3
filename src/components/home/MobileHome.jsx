@@ -34,6 +34,7 @@ import SpotlightHero from "@/components/home/dashboard/SpotlightHero";
 import PulseStrip from "@/components/home/dashboard/PulseStrip";
 import NextStepCard from "@/components/home/dashboard/NextStepCard";
 import FillingFast from "@/components/home/dashboard/FillingFast";
+import { formatMoney } from "@/lib/currency";
 
 export default function MobileHome({ auctions, loading, authed, userName, userId = null, balance = 0, transactions = null, walletLoading = false, mine = null, wallet = null, endingSoon = null, withNav = true }) {
   const { t, dir } = useI18n();
@@ -271,7 +272,7 @@ export default function MobileHome({ auctions, loading, authed, userName, userId
                     <p className="mt-1.5 truncate text-[11px] font-extrabold">{auction.title}</p>
                     <div className="mt-1 flex items-center justify-between gap-1">
                       <p className="truncate text-[13px] font-extrabold text-primary tabular-nums">
-                        {t.common.currency}{headlinePrice(auction).toFixed(0)}
+                        {formatMoney(headlinePrice(auction))}
                       </p>
                       <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] font-bold text-accent">
                         <Users className="h-3 w-3" />{auction.subscriber_ids?.length || 0}

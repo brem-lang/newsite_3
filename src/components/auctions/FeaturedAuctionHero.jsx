@@ -3,13 +3,12 @@ import { useNow } from "@/lib/useNow";
 import { useNavigate } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency, formatMoney } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { effectiveStatus, displayPrice, displayPriceKey, formatCountdownCompact, startHint } from "@/lib/auction";
 import { Image } from "@/components/ui/image";
 
 export default function FeaturedAuctionHero({ auction }) {
   const { t } = useI18n();
-  const { symbol } = useCurrency();
   const navigate = useNavigate();
   const status = effectiveStatus(auction);
   const filled = auction.subscriber_ids?.length || 0;
@@ -50,7 +49,7 @@ export default function FeaturedAuctionHero({ auction }) {
           {isLive ? t.street.live : t.auction.statusOpen}
         </span>
         <span className="absolute top-3 left-3 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-primary text-primary-foreground">
-          {symbol}{auction.entry_fee}
+          {formatMoney(auction.entry_fee)}
         </span>
       </div>
 

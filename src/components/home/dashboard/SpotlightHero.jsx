@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Clock, Flame, Gavel, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { Money } from "@/lib/currency";
+import { Money, formatMoney } from "@/lib/currency";
 import { Image } from "@/components/ui/image";
 import LiveCountdown from "@/components/auction/LiveCountdown";
 import { effectiveStatus, startHint, headlinePrice, headlinePriceLabel } from "@/lib/auction";
@@ -119,7 +119,7 @@ export default function SpotlightHero({ auction, userId, compact = false, liveLa
             className="gold-button inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold transition-transform active:scale-[0.98] sm:flex-none"
           >
             <Gavel className="h-4 w-4" />
-            {inIt || live || fee <= 0 ? d.enterRoom : fill(d.joinFor, { fee: `${t.common.currency}${fee}` })}
+            {inIt || live || fee <= 0 ? d.enterRoom : fill(d.joinFor, { fee: formatMoney(fee) })}
           </Link>
           {inIt ? <span className="text-xs font-bold text-success">{d.youreIn}</span> : null}
           {liveLabel ? (

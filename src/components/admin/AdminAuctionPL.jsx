@@ -72,7 +72,7 @@ export const prefetch = (qc) => {
 
 export default function AdminAuctionPL() {
   const { t } = useI18n();
-  const { format, code } = useCurrency();
+  const { format } = useCurrency();
   const L = t.admin.auctionPl || {};
   const Back = ArrowLeft;
 
@@ -293,7 +293,7 @@ export default function AdminAuctionPL() {
               icon={Wallet}
               label={L.deposits || "Participant deposits"}
               value={format(model.depositTotal)}
-              hint={model.depositPending > 0 ? `${L.pending || "Pending"} ${format(model.depositPending)}` : `${code} · ${L.confirmed || "confirmed"}`}
+              hint={model.depositPending > 0 ? `${L.pending || "Pending"} ${format(model.depositPending)}` : (L.confirmed || "confirmed")}
             />
             <Kpi
               icon={DollarSign}

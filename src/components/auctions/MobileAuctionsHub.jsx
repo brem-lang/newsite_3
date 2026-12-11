@@ -310,7 +310,7 @@ function MobileTile({ auction, yourBid, symbol, t, arrowCls }) {
           {statusLabel}
         </span>
         <span className="absolute top-2.5 right-2.5 text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-primary text-primary-foreground border border-primary">
-          {symbol}{auction.entry_fee}
+          {formatMoney(auction.entry_fee)}
         </span>
       </div>
        <div className="photo-fade-side relative min-w-0 flex-1 flex flex-col p-3 gap-2">

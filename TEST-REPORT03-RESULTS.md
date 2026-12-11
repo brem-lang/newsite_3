@@ -1,15 +1,14 @@
 # Test report 03: results
 
-Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commits `a9c5e85`, `670db82` and `0fa3a4d`). Run on the live server (bidkita.com) on **2026-12-11** by Claude Code. 4.8 and 3.3 were re-tested after deploying `670db82`. 3.2 was tested after deploying `0fa3a4d`.
+Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commits `a9c5e85`, `670db82` and `0fa3a4d`). Run on the live server (bidkita.com) on **2026-12-11** by Claude Code. 4.8 and 3.3 were re-tested after deploying `670db82`. 3.2 was tested after deploying `0fa3a4d`, then fixed and re-tested (all remaining hand-built prices switched to `formatMoney`).
 
 ## Summary
 
 | | |
 |---|---|
 | Build | ✅ `bun run build` passes (prerender + CSP step OK) |
-| Deploy | ✅ Migration `20261214000000_refund_winner_and_log_actor` applied. ✅ Frontend deployed. Edge function: no change in this commit (already identical to live). ✅ `0fa3a4d` (price format, frontend only) deployed; backup `public_html-20261211-153405`. |
-| Passed | 0.1, 0.3 (log actor, refund rule, site text), 3.3 (bucket check), 4.3 (cron, nothing overdue), 4.7, **4.8 (re-tested after 670db82)**, 4.9, 4.10 |
-| Partially passed | **3.2 price format**: done almost everywhere; 7 places still build prices by hand (see 3.2) |
+| Deploy | ✅ Migration `20261214000000_refund_winner_and_log_actor` applied. ✅ Frontend deployed. Edge function: no change in this commit (already identical to live). ✅ `0fa3a4d` (price format, frontend only) deployed; backup `public_html-20261211-153405`. ✅ Price format fix (remaining hand-built prices) deployed; backup `public_html-20261211-154139`. |
+| Passed | 0.1, 0.3 (log actor, refund rule, site text), 3.3 (bucket check), 4.3 (cron, nothing overdue), 4.7, **4.8 (re-tested after 670db82)**, **3.2 price format (re-tested after the fix)**, 4.9, 4.10 |
 | Failed | none. 4.8 failed on the first run and passes after the fix (see 4.8). |
 | Owner / admin tasks still open | 2.1, 2.2, 2.4, 2.5 (data clean-up and decisions; not done on purpose) |
 | Passed, tested by the site owner | 3.1, 4.1, 4.2, 4.4, 4.5, 4.6, and the remaining parts of 4.3 and 4.7 (reported passed by the owner on 2026-12-11) |
@@ -113,32 +112,39 @@ No live auctions right now.
 | # | Result |
 |---|---|
 | 3.1 Login returnTo | ⏸ **Not run.** It needs a real sign-in, and test account passwords aren't stored on the server. Code review: `_app.tsx` redirects signed-out users to `/login?returnTo=<path>`, and `Login.jsx` sends them to `postLoginDest()`, which returns the validated `returnTo` and falls back to `/auctions` **only when returnTo is missing or rejected**. So landing on `/auctions` means the login page was opened **without** `returnTo` (for example from the header "Sign in" link, or a fresh tab). Please reproduce with the steps in the checklist and note the exact login URL. |
-| 3.2 Price format | ⚠️ **Partially passed** after deploying `0fa3a4d`. See below. |
+| 3.2 Price format | ✅ **Passed** on re-test. The first check after `0fa3a4d` was partial; the remaining spots were fixed and deployed. See below. |
 | 3.3 Image types | ✅ Bucket check passes: after migration `20261215010000_auction_image_types`, `allowed_mime_types = {image/jpeg,image/png,image/webp,image/avif}` (GIF removed). The new hint "JPG, PNG, WebP or AVIF" is in the live bundle. ⏸ Upload tests in the admin UI not run. |
 
 
 #### 3.2 Price format details
 
-**Passed:**
-- The new `formatMoney` gives `$6,750.00`: dollar sign, thousands separator, 2 decimals, no "USD". Negative amounts show `−$5.00`. The `<Money>` component no longer shows "USD".
-- On the live home page, auction cards show `$6,750.00`, `$6,000.00` and `$4,500.00`. No "USD" anywhere on the page. 0 React errors and 0 CSP violations.
-- In the code: wallet history, receipts, refund dialog, top-up quote, winner payment page, Admin → Refunds, Winner payments, Live monitor, the auction price list and Analytics all use the shared formatter. CSV exports keep plain numbers (`6750.00`), as the checklist says.
+**Passed (re-test, 2026-12-11).** Every price now uses the shared `formatMoney` formatter: `$6,750.00`, with a dollar sign, thousands separator, 2 decimals and no "USD". Negative amounts show `−$5.00`. CSV exports keep plain numbers (`6750.00`), as the checklist says.
 
-**Still built by hand (no thousands separator, or no decimals):**
+**First check (after `0fa3a4d`): ⚠️ partial.** 7 places still built prices by hand and showed `$12000` or `$220`.
 
-| Where | File | Shows now | Should be |
+**Fix:** switched every remaining hand-built price to `formatMoney`:
+
+| Where | File | Before | After |
 |---|---|---|---|
-| Home page stats, "Top prize" | `src/components/home/HomeStats.jsx:10` | `$12000` | `$12,000.00` |
-| Auction card entry fee (home and /auctions) | `src/components/AuctionCard.jsx:40` | `$220` | `$220.00` |
-| Home "Filling fast" entry fee | `src/components/home/dashboard/FillingFast.jsx:69` | `$220` | `$220.00` |
-| Auction page entry fee | `src/pages/AuctionDetail.jsx:536` | `$220` | `$220.00` |
-| Admin → Auctions, "Revenue" card | `src/components/admin/AdminAuctions.jsx:240` | `$14425` (rounded) | `$14,424.99` |
-| Admin → Payments: total deposits, entry fees, adjustments | `src/components/admin/AdminPayments.jsx:150-152` | `$1234` (rounded) | `$1,234.00` |
-| Admin → Live, "Fees" | `src/components/admin/AdminLive.jsx:258` | `$1234` (rounded) | `$1,234.00` |
+| Home page stats, "Top prize" | `src/components/home/HomeStats.jsx` | `$12000` | `$12,000.00` |
+| Mobile home, headline price | `src/components/home/MobileHome.jsx` | `$12000` | `$12,000.00` |
+| Entry fee on auction cards (desktop, home, featured, mobile hub) | `AuctionCard.jsx`, `HomeAuctionCard.jsx`, `FeaturedAuctionHero.jsx`, `MobileAuctionsHub.jsx` | `$220` | `$220.00` |
+| Home "Filling fast", "Next step" and spotlight "Join for" | `FillingFast.jsx`, `NextStepCard.jsx`, `SpotlightHero.jsx` | `$220` | `$220.00` |
+| Auction page: entry fee, Join button, bid increment (desktop and mobile) | `src/pages/AuctionDetail.jsx`, `MobileAuctionDetail.jsx` | `$220` | `$220.00` |
+| "Submitted as" hint for rounded numbers | `SealedBidPanel.jsx` | `$1234.50` | `$1,234.50` |
+| Admin → Auctions, "Revenue" card | `AdminAuctions.jsx` | `$14425` | `$14,424.99` |
+| Admin → Payments: deposits, entry fees, adjustments cards and chart tooltip | `AdminPayments.jsx` | `$1234` | `$1,234.00` |
+| Admin → Live, "Fees" | `AdminLive.jsx` | `$1234` | `$1,234.00` |
+| Admin → Coupons, fixed-amount coupons | `AdminCoupons.jsx` | `$5 off` | `$5.00 off` |
+| Revenue and P&L card hints | `AdminRevenue.jsx`, `AdminAuctionPL.jsx` | `USD · 12 auctions` | `12 auctions` |
 
-Fix: use `formatMoney(...)` from `@/lib/currency` in each place. Minor: the revenue and P&L cards show a hint starting with "USD ·" (`AdminRevenue.jsx:306`, `AdminAuctionPL.jsx:296`). It's a label, not part of a price.
+**Re-test on the live site** (after deploying; backup `public_html-20261211-154139`):
+- [x] Home page (desktop): 14 prices, all in `$x,xxx.xx` format, e.g. Top prize `$12,000.00`, selling prices `$6,750.00`, entry fees `$220.00`, `$350.00`, `$50.00`. 0 unformatted prices, 0 "USD", 0 React errors, 0 CSP violations.
+- [x] Home page (mobile layout): `$6,750.00`, `$4,500.00`, `$220.00`. 0 unformatted prices, 0 "USD".
+- [x] Code search: no price is built from a raw number any more. The remaining `$` + helper uses (`LiveAuctionMonitor`, `ParticipantDetailDialog`, `SealedBidPanel`, `JoinConfirmDialog`) already output `1,234.56` through `formatNumber` or the same 2-decimal format.
+- [x] `bun run build` passes.
 
-Not checked in a browser: pages that need a signed-in user (/auctions, the auction page, wallet, admin). These were checked in the code only.
+Checked in the code only (pages that need a signed-in user): /auctions, the auction page, wallet, and the admin screens.
 
 ---
 
@@ -233,4 +239,4 @@ No user has a negative confirmed balance.
 | 4.8 | Login protection (account lockout) | ✅ Pass (re-test) | First run failed. After 670db82, the 6th wrong password returns "Too many attempts…". The Cloudflare rule returns 429. Right-password-while-locked and reset-clears-lock not run (need the password or mailbox). |
 | 4.9 | Database permissions | ✅ Pass | |
 | 4.10 | No negative balance | ✅ Pass | |
-| 3.2 | Price format | ⚠️ Partially passed | `$6,750.00` format live on most screens. 7 places still hand-built: home Top prize, entry fees on cards, Filling fast and auction page, and the admin Revenue, Payments and Live Fees cards. |
+| 3.2 | Price format | ✅ Pass (re-test) | First check after 0fa3a4d was partial (7 hand-built spots). All fixed and deployed: every price is `$x,xxx.xx`, no "USD". Live home page (desktop and mobile): 0 unformatted prices. |

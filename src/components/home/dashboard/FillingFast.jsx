@@ -5,6 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { Image } from "@/components/ui/image";
 import { seatsOf, seatsLeftOf, fill } from "@/lib/homeHighlights";
 import { cn } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 
 /**
  * Open auctions closest to full. An auction goes live the moment its last
@@ -66,7 +67,7 @@ export default function FillingFast({ auctions = [], compact = false }) {
                   </span>
                   {Number(a.entry_fee) > 0 ? (
                     <span className="text-muted-foreground tabular-nums">
-                      {d.entry} <span className="text-foreground">{t.common.currency}{Number(a.entry_fee)}</span>
+                      {d.entry} <span className="text-foreground">{formatMoney(a.entry_fee)}</span>
                     </span>
                   ) : null}
                 </div>

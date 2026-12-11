@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency, Money } from "@/lib/currency";
+import { useCurrency, Money, formatMoney } from "@/lib/currency";
 import { formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { Image } from "@/components/ui/image";
@@ -36,7 +36,7 @@ export default function HomeAuctionCard({ auction, yourBid }) {
           {statusLabel}
         </span>
         <span className="absolute top-3 right-3 text-[11px] font-bold px-2.5 py-1 rounded-md bg-card/90 text-foreground border border-border backdrop-blur">
-          {symbol}{auction.entry_fee}
+          {formatMoney(auction.entry_fee)}
         </span>
       </div>
       <div className="photo-fade relative -mt-10 flex flex-1 flex-col p-3 pt-10 sm:p-4 sm:pt-10 space-y-2 sm:space-y-3">

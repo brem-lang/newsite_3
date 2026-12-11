@@ -4,6 +4,7 @@ import { ArrowRight, Gavel, Hourglass, Plus, Ticket } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/homeHighlights";
 import { cn } from "@/lib/utils";
+import { formatMoney } from "@/lib/currency";
 
 /**
  * One personal prompt: the most useful thing this user can do right now
@@ -15,7 +16,7 @@ export default function NextStepCard({ step }) {
   const { t } = useI18n();
   if (!step) return null;
   const d = t.dash;
-  const money = (n) => `${t.common.currency}${Number(n || 0)}`;
+  const money = (n) => formatMoney(n);
 
   const view = {
     bidNow: {

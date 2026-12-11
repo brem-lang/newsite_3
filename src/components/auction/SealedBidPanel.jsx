@@ -171,7 +171,7 @@ export default function SealedBidPanel({
       )}
       {showRounded && (
         <p className="-mt-2 text-[11px] font-semibold text-warning" dir="ltr">
-          {(A.onRoundedTo || "Numbers use whole cents: this will be submitted as {n}.").replace("{n}", `${symbol}${snapped}`)}
+          {(A.onRoundedTo || "Numbers use whole cents: this will be submitted as {n}.").replace("{n}", `${symbol}${fmt(snapped)}`)}
         </p>
       )}
       {lowBalance && (

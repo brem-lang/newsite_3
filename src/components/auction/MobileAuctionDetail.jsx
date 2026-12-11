@@ -342,7 +342,7 @@ export default function MobileAuctionDetail({
               />
               {!sealed && (
                 <p className="mt-1 text-[10px] font-semibold text-muted-foreground">
-                  {t.auction.bidIncrement} <span className="tabular-nums">{symbol}{Number(auction.bid_increment || 0)}</span>
+                  {t.auction.bidIncrement} <span className="tabular-nums">{formatMoney(auction.bid_increment)}</span>
                 </p>
               )}
             </div>
@@ -444,7 +444,7 @@ export default function MobileAuctionDetail({
           {status !== "ended" && !subscribed && !mustVerify && (
             <div className="space-y-1.5">
               <Button onClick={onJoin} disabled={actionLoading} className="gold-button h-12 w-full rounded-xl text-[15px] font-bold shadow-md">
-                {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", `${symbol}${Number(auction.entry_fee || 0)}`)}
+                {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", formatMoney(auction.entry_fee))}
               </Button>
               <p className="text-[10px] text-muted-foreground text-center">
                 {seatsLeft > 0

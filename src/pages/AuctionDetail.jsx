@@ -514,7 +514,7 @@ export default function AuctionDetail() {
               <Stat icon={Clock} label={t.auction.duration} value={formatDuration(auction.duration_minutes, t)} color="text-primary" />
               {sealed
                 ? <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={formatMoney(Number(auction.target_price || 0))} color="text-success" />
-                : <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={`${symbol}${auction.bid_increment}`} color="text-success" />}
+                : <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={formatMoney(auction.bid_increment)} color="text-success" />}
             </div>
             {subscribed && <MyBidsCard auction={auction} bidState={bidState} />}
           </div>
@@ -533,10 +533,10 @@ export default function AuctionDetail() {
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{t.auction.entryFee}</span>
-                <span className="font-bold text-foreground">{symbol}{auction.entry_fee}</span>
+                <span className="font-bold text-foreground">{formatMoney(auction.entry_fee)}</span>
               </div>
               <Button onClick={handleJoin} disabled={actionLoading} className="gold-button w-full h-12 text-base font-bold">
-                {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", `${symbol}${Number(auction.entry_fee || 0)}`)}
+                {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", formatMoney(auction.entry_fee))}
               </Button>
               <p className="text-xs text-muted-foreground text-center">
                 {seatsLeft > 0

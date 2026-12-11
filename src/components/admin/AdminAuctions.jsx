@@ -237,7 +237,7 @@ export default function AdminAuctions() {
     { label: t.admin.stats.open, value: stats.open },
     { label: t.admin.stats.live, value: stats.live },
     { label: t.admin.stats.ended, value: stats.ended },
-    { label: t.admin.revenue, value: `${t.common.currency}${stats.revenue.toFixed(0)}` }
+    { label: t.admin.revenue, value: formatMoney(stats.revenue) }
   ];
   const tabs = [
     { value: "all", label: t.admin.stats.total, count: stats.total },

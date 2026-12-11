@@ -4,7 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useAdminData, adminSection, warmAdmin } from "@/lib/queries/admin";
 import { adminKeys } from "@/lib/queries/keys";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,6 @@ export const prefetch = (qc) => warmAdmin(qc, adminSection(adminKeys.coupons(), 
 export default function AdminCoupons() {
   const { t } = useI18n();
   const askConfirm = useConfirm();
-  const { symbol } = useCurrency();
   const { data: items = NONE, isPending: loading, refresh: load } = useAdminData(adminKeys.coupons(), loadSection);
   const [open, setOpen] = useState(false);
   const { markDirty, guard } = useDiscardGuard(open);
@@ -109,7 +108,7 @@ export default function AdminCoupons() {
                       {dead && <Badge variant="secondary" className="text-[10px]">{expired ? "Expired" : "Off"}</Badge>}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {it.type === "percent" ? `${it.value}% off` : `${symbol}${it.value} off`}
+                      {it.type === "percent" ? `${it.value}% off` : `${formatMoney(it.value)} off`}
                       {" · "} {it.uses || 0}/{it.max_uses} used
                       {it.expires_at && ` · ${t.admin.coupons.expiresAt}: ${new Date(it.expires_at).toLocaleDateString("en-GB")}`}
                     </p>

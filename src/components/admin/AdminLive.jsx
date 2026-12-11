@@ -255,7 +255,7 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
           <Mini icon={Gavel} label="Bids" value={s.live.length} />
           <Mini icon={Flame} label="Burned" value={s.burnedNumbers.length} tone={s.burnedNumbers.length ? "orange" : undefined} />
           {s.pool && <Mini icon={Hash} label="Free" value={s.pool.free.toLocaleString("en-GB")} />}
-          <Mini icon={Coins} label="Fees" value={`${currency}${(s.totals.feeTotal + s.totals.creditsSpendTotal).toFixed(0)}`} />
+          <Mini icon={Coins} label="Fees" value={formatMoney(s.totals.feeTotal + s.totals.creditsSpendTotal)} />
         </div>
 
         {s.pool && (
