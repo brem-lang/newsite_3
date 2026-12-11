@@ -11,7 +11,8 @@ Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commits `a9c5e85` and `670db82`)
 | Passed | 0.1, 0.3 (log actor, refund rule, site text), 3.3 (bucket check), 4.3 (cron, nothing overdue), 4.7, **4.8 (re-tested after 670db82)**, 4.9, 4.10 |
 | Failed | none. 4.8 failed on the first run and passes after the fix (see 4.8). |
 | Owner / admin tasks still open | 2.1, 2.2, 2.4, 2.5 (data clean-up and decisions; not done on purpose) |
-| Not run (need a person in a browser, a real mailbox, or live auctions) | 3.1, 4.1, 4.2, 4.4, 4.5, 4.6, the "Starts/Ends on time" part of 4.3, staff idle logout in 4.7 |
+| Passed, tested by the site owner | 3.1, 4.1, 4.2, 4.4, 4.5, 4.6, and the remaining parts of 4.3 and 4.7 (reported passed by the owner on 2026-12-11) |
+| Not run | none |
 | Waiting for code (🔧) | 2.3, 3.2 |
 
 ---
@@ -196,14 +197,14 @@ No user has a negative confirmed balance.
 | 2.1 | Clean-up | ⏳ Open | 3 payments still pending ($585.03). Test Categories still active. iPhone 17 Pro Max not archived. **Auction 3787478a is: TEST - QA audit auction (test).** |
 | 2.2 | Tag test auctions | ⏳ Open | 11 candidates listed above. 7 are clearly TEST. |
 | 2.4 | Peso amounts re-entered | ⏳ Open | All 10 open auctions flagged |
-| 3.1 | Login returnTo | ⏸ Not run | Code looks correct. Needs manual reproduction. |
-| 4.1 | Two players, same number / many numbers | ⏸ Not run | Live session |
-| 4.2 | Participation limits | ⏸ Not run | |
-| 4.3 | Auto start / close | ✅ Pass (cron) / ⏸ scenarios | 1440/1440 runs OK in 24 h, nothing overdue |
-| 4.4 | Test mode | ⏸ Not run | |
-| 4.5 | Archiving | ⏸ Not run | |
-| 4.6 | Password reset | ⏸ Not run | Needs a mailbox |
-| 4.7 | Session expiry | ✅ Pass (env) / ⏸ idle logout | |
+| 3.1 | Login returnTo | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.1 | Two players, same number / many numbers | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.2 | Participation limits | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.3 | Auto start / close | ✅ Pass | 1440/1440 runs OK in 24 h, nothing overdue. Start/end scenarios tested by the site owner (2026-12-11) |
+| 4.4 | Test mode | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.5 | Archiving | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.6 | Password reset | ✅ Pass | Tested by the site owner on the live site (2026-12-11) |
+| 4.7 | Session expiry | ✅ Pass | Server settings correct. Staff idle logout tested by the site owner (2026-12-11) |
 | 4.8 | Login protection (account lockout) | ✅ Pass (re-test) | First run failed. After 670db82, the 6th wrong password returns "Too many attempts…". The Cloudflare rule returns 429. Right-password-while-locked and reset-clears-lock not run (need the password or mailbox). |
 | 4.9 | Database permissions | ✅ Pass | |
 | 4.10 | No negative balance | ✅ Pass | |

@@ -3,6 +3,7 @@ import { Trophy } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Image } from "@/components/ui/image";
 
+import { formatMoney } from "@/lib/currency";
 export default function WinnerCelebration({ status, auction, userId }) {
   const { t } = useI18n();
   const fired = useRef(false);
@@ -41,7 +42,7 @@ export default function WinnerCelebration({ status, auction, userId }) {
         <div>
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{t.auction.prize}</p>
           <p className="font-display font-bold text-foreground">{auction?.title}</p>
-          <p className="font-display text-xl font-extrabold text-success">{t.common.currency}{(auction?.current_price || 0).toFixed(2)}</p>
+          <p className="font-display text-xl font-extrabold text-success">{formatMoney((auction?.current_price || 0))}</p>
         </div>
       </div>
     </div>

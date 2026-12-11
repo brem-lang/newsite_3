@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 const SHIPPING_STEPS = ["pending", "shipped", "delivered", "confirmed"];
 const PICKUP_STEPS = ["pending", "ready", "collected", "confirmed"];
 const PICKUP_NOTES_MAX = 500;
@@ -56,7 +57,7 @@ export default function WinnerClaim({ auction, user }) {
       <div className={cn("rounded-xl border p-4 space-y-1.5", paid ? "border-success/30 bg-success/10" : "border-warning/30 bg-warning/10")}>
         <div className={cn("flex items-center gap-2 font-bold", paid ? "text-success" : "text-warning")}>
           <Receipt className="w-5 h-5" />
-          {paid ? (t.pay?.paid || "Paid") : (t.pay?.amountDue || "Amount due")}: {t.common.currency}{Number(payment.amount || 0).toFixed(2)}
+          {paid ? (t.pay?.paid || "Paid") : (t.pay?.amountDue || "Amount due")}: {formatMoney(Number(payment.amount || 0))}
         </div>
         <p className="text-xs text-muted-foreground leading-relaxed">
           {paid

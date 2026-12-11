@@ -1,7 +1,7 @@
 import React from "react";
 import { Ticket, Gavel, ShoppingCart } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 
 const abs = (n) => Math.abs(Number(n) || 0);
 
@@ -38,13 +38,13 @@ export default function BidSpendSummary({ transactions = [], compact = false }) 
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {L.spendTitle || "Spent on bidding"}
         </p>
-        <p className="text-sm font-bold tabular-nums" dir="ltr">{symbol}{total.toFixed(2)}</p>
+        <p className="text-sm font-bold tabular-nums" dir="ltr">{formatMoney(total)}</p>
       </div>
       <div className={compact ? "mt-3 grid grid-cols-3 gap-2" : "mt-3 grid grid-cols-3 gap-3"}>
         {cells.map(({ icon: Icon, label, value, count }) => (
           <div key={label} className="rounded-xl bg-muted/40 p-2.5 text-center">
             <Icon className="w-3.5 h-3.5 mx-auto text-muted-foreground" />
-            <p className="mt-1 text-sm font-bold tabular-nums" dir="ltr">{symbol}{value.toFixed(2)}</p>
+            <p className="mt-1 text-sm font-bold tabular-nums" dir="ltr">{formatMoney(value)}</p>
             <p className="text-[10px] font-semibold text-muted-foreground leading-tight">{label}</p>
             <p className="text-[10px] text-muted-foreground tabular-nums">
               {count} {L.spendCount || "times"}

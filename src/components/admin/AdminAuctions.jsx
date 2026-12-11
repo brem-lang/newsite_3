@@ -20,6 +20,7 @@ import { MAX_HOME_SLOTS, compareFeatured } from "@/lib/homeShowcase";
 import SelectField from "@/components/ui/select-field";
 import AdminPagination from "@/components/admin/AdminPagination";
 
+import { formatMoney } from "@/lib/currency";
 const statusStyles = {
   open: "bg-success/10 text-success",
   live: "bg-destructive/10 text-destructive",
@@ -418,8 +419,8 @@ export default function AdminAuctions() {
                         ))}
                       </SelectField>
                     </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">{t.common.currency}{a.start_price?.toFixed(2)}</td>
-                    <td className="px-4 py-3 font-semibold">{t.common.currency}{a.current_price?.toFixed(2)}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">{formatMoney(a.start_price)}</td>
+                    <td className="px-4 py-3 font-semibold">{formatMoney(a.current_price)}</td>
                     <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{filled}/{a.max_subscribers}</td>
                     <td className="px-4 py-3 hidden md:table-cell text-muted-foreground">
                       {a.mode === "closest" ? (
@@ -485,7 +486,7 @@ const ARCHIVED_STATUSES = ["archived"];
 /** onTransition(a, to) runs Relaunch / Archive; null = read-only (the Archived tab). */
 function EndedAuctions({ statuses, users: knownUsers, t, onEdit, onTransition, busyId, onReload }) {
   const currency = t?.common?.currency || "$";
-  const money = (n) => `${currency}${Number(n || 0).toFixed(2)}`;
+  const money = (n) => formatMoney(Number(n || 0));
   const date = (v) => (v ? new Date(v).toLocaleString("en-GB") : "—");
 
   const [q, setQ] = useState("");

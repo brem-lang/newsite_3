@@ -2,7 +2,7 @@ import React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import { formatIn, formatRate, useTopupRates } from "@/lib/topup";
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -37,9 +37,9 @@ export default function ReceiptModal({ transaction, open, onOpenChange }) {
           { label: t.receipt.paid.replace("{currency}", paidCur), value: formatIn(transaction.paid_amount, paidCur) },
           ...(Number(transaction.fee_amount) > 0 ? [{ label: t.receipt.fee, value: `− ${formatIn(transaction.fee_amount, paidCur)}` }] : []),
           { label: t.receipt.rate, value: formatRate(transaction.fx_rate, paidCur) },
-          { label: t.receipt.credited, value: `${sign}${symbol}${amount.toFixed(2)}`, strong: true },
+          { label: t.receipt.credited, value: `${sign}${formatMoney(amount)}`, strong: true },
         ]
-      : [{ label: t.receipt.amount, value: `${sign}${symbol}${amount.toFixed(2)}`, strong: true }]),
+      : [{ label: t.receipt.amount, value: `${sign}${formatMoney(amount)}`, strong: true }]),
     { label: t.receipt.status, value: statusLabel },
     transaction.reference_code && { label: t.receipt.refCode, value: transaction.reference_code },
     transaction.provider && { label: t.receipt.method, value: transaction.provider },

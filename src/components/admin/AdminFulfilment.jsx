@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 const SHIPPING = ["pending", "shipped", "delivered", "confirmed"];
 const PICKUP = ["pending", "ready", "collected", "confirmed"];
 const STATUS_CLS = {
@@ -285,7 +286,7 @@ export default function AdminFulfilment() {
             {payDialog && (
               <div className="grid gap-4">
                 <p className="text-sm text-muted-foreground">
-                  {t.common.currency}{Number(payDialog.amount || 0).toFixed(2)}
+                  {formatMoney(Number(payDialog.amount || 0))}
                 </p>
                 <div>
                   <Label htmlFor="fulfilment-pay-ref">{t.admin.fulfilment.paymentReference}</Label>

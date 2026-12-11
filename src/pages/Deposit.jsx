@@ -9,7 +9,7 @@ import {
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useWallet } from "@/lib/useWallet";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import {
   formatIn, formatRate, currencySymbol, quoteTopup, quickAmounts, useTopupRates, methodsFor,
   topupProblem, topupErrorText, newRequestId,
@@ -145,7 +145,7 @@ export default function Deposit() {
             {confirmed ? t.deposit.doneBody : t.deposit.pendingBody}
           </p>
           <p className="mt-5 font-display text-3xl font-extrabold tabular-nums">
-            {symbol}{Number(result.amount).toFixed(2)}
+            {formatMoney(Number(result.amount))}
           </p>
           <p className="mt-1 text-xs text-muted-foreground tabular-nums">
             {formatIn(result.paid_amount, result.paid_currency)} · {selectedMethod?.name}
@@ -198,7 +198,7 @@ export default function Deposit() {
         </div>
          <div className="ms-auto rounded-lg border border-accent/20 bg-accent/10 px-3 py-2 text-end">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{t.nav.balance}</p>
-          <p className="text-sm font-bold tabular-nums">{symbol}{Number(balance || 0).toFixed(2)}</p>
+          <p className="text-sm font-bold tabular-nums">{formatMoney(Number(balance || 0))}</p>
         </div>
       </div>
 
@@ -351,14 +351,14 @@ export default function Deposit() {
               <Row label={t.topup.youPay} value={formatIn(quote.paid, currency)} strong />
               {quote.fee > 0 ? <Row label={t.topup.fee} value={`− ${formatIn(quote.fee, currency)}`} /> : null}
               <Row label={t.topup.rate} value={formatRate(quote.rate, currency)} />
-              <Row label={t.topup.youGet} value={`${symbol}${quote.usd.toFixed(2)}`} strong />
+              <Row label={t.topup.youGet} value={formatMoney(quote.usd)} strong />
               <Row label={t.wallet.chooseMethod} value={selectedMethod?.name || "—"} />
               {reference ? <Row label={t.wallet.reference} value={reference} /> : null}
-              <Row label={t.nav.balance} value={`${symbol}${Number(balance || 0).toFixed(2)}`} />
+              <Row label={t.nav.balance} value={formatMoney(Number(balance || 0))} />
               <div className="h-px bg-border" />
               <Row
                 label={t.deposit.newBalance}
-                value={`${symbol}${(Number(balance || 0) + quote.usd).toFixed(2)}`}
+                value={formatMoney((Number(balance || 0) + quote.usd))}
                 strong
               />
             </div>

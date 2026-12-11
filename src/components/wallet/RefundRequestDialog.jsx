@@ -6,6 +6,7 @@ import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 
+import { formatMoney } from "@/lib/currency";
 export default function RefundRequestDialog({ transaction, open, onOpenChange, onSubmitted }) {
   const { t } = useI18n();
   const [reason, setReason] = useState("");
@@ -48,7 +49,7 @@ export default function RefundRequestDialog({ transaction, open, onOpenChange, o
         <DialogForm onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <DialogHeader><DialogTitle>{t.refund.request}</DialogTitle></DialogHeader>
           <div className="grid gap-4">
-            <p className="text-sm text-muted-foreground">{t.common.currency}{Math.abs(transaction?.amount || 0).toFixed(2)}</p>
+            <p className="text-sm text-muted-foreground">{formatMoney(Math.abs(transaction?.amount || 0))}</p>
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t.refund.reason} rows={3} />
           </div>
           <DialogFooter>

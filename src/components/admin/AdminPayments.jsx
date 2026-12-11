@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import SelectField from "@/components/ui/select-field";
 
+import { formatMoney } from "@/lib/currency";
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const NONE = [];
@@ -239,7 +240,7 @@ export default function AdminPayments() {
                     <tr key={x.id} className="hover:bg-secondary/30">
                       <td className="px-4 py-3 font-medium">{u ? (u.full_name || u.email) : isLabelLoading(userMap, x.user_id) ? <LabelPlaceholder /> : `…${x.user_id?.slice(-4)}`}</td>
                       <td className="px-4 py-3"><Badge>{typeLabel(x.type)}</Badge></td>
-                      <td className={`px-4 py-3 text-end font-semibold ${(x.amount || 0) >= 0 ? "text-success" : "text-destructive"}`}>{(x.amount || 0) >= 0 ? "+" : ""}{t.common.currency}{Math.abs(x.amount || 0).toFixed(2)}</td>
+                      <td className={`px-4 py-3 text-end font-semibold ${(x.amount || 0) >= 0 ? "text-success" : "text-destructive"}`}>{(x.amount || 0) >= 0 ? "+" : ""}{formatMoney(Math.abs(x.amount || 0))}</td>
                       <td className="px-4 py-3 text-muted-foreground">{x.description || x.notes || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{new Date(x.created_date).toLocaleDateString("en-GB")}</td>
                     </tr>

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Plus, Wallet as WalletIcon, Users, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
+import { formatMoney } from "@/lib/currency";
 /** Compact screen-04 balance strip. */
 export default function WalletCard({ balance = 0, joined = 0, activeBids = 0 }) {
   const { t } = useI18n();
@@ -24,7 +25,7 @@ export default function WalletCard({ balance = 0, joined = 0, activeBids = 0 }) 
               long ? "text-[1.35rem]" : "text-[1.65rem]"
             }`}
           >
-            {t.common.currency}{amount.toFixed(2)}
+            {formatMoney(amount)}
           </p>
           </div>
         </div>

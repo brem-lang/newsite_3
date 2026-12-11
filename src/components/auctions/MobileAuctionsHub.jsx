@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight, Wallet as WalletIcon, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency, Money } from "@/lib/currency";
+import { useCurrency, Money, formatMoney } from "@/lib/currency";
 import { effectiveStatus, timeRemaining, formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { useNow } from "@/lib/useNow";
@@ -53,7 +53,7 @@ function FeaturedLiveStrip({ auction, symbol, t, arrowCls }) {
             {remaining > 0 ? formatCountdownCompact(remaining, t) : "00:00"}
           </span>
           <span className="text-[11px] font-bold text-primary truncate ms-auto">
-            {symbol}{displayPrice(auction, "live").toFixed(2)}
+            {formatMoney(displayPrice(auction, "live"))}
           </span>
         </div>
 
@@ -142,7 +142,7 @@ export default function MobileAuctionsHub({
           <span className="bg-accent/10 p-1.5 rounded-lg">
             <WalletIcon className="w-4 h-4 text-accent" />
           </span>
-          <span className="text-sm font-bold text-foreground">{symbol}{Number(balance || 0).toFixed(2)}</span>
+          <span className="text-sm font-bold text-foreground">{formatMoney(Number(balance || 0))}</span>
         </Link>
       </div>
 

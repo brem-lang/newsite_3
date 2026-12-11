@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 
+import { formatMoney } from "@/lib/currency";
 // Send an in-app notification (creates a Notification record, channel=inapp).
 // `extra` adds fields such as auction_id (the bell opens that auction).
 export async function sendInApp(user, title, body, type = "info", extra = {}) {
@@ -22,7 +23,7 @@ export async function sendInApp(user, title, body, type = "info", extra = {}) {
  * details or the payment is marked paid).
  */
 export async function sendPaymentReminder({ userId, payment, auctionTitle, auctionId, currency = "" }) {
-  const amount = `${currency}${Number(payment?.amount || 0).toFixed(2)}`;
+  const amount = formatMoney(Number(payment?.amount || 0));
   const link = payment?.token ? ` Complete your payment here: /pay/${payment.token}` : "";
   const body = `Your payment of ${amount} for "${auctionTitle || "your auction"}" is still due. Send your delivery details if you haven't yet, and our team will confirm the payment with you.${link}`;
   return sendInApp({ id: userId }, "Payment reminder", body, "warning", { auction_id: auctionId || payment?.auction_id || null });

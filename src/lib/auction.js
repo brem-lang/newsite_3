@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/currency";
 // Auction status helpers shared across pages.
 
 /**
@@ -308,7 +309,7 @@ export function yourBidText(t, value, symbol, auction) {
   const A = t.auction;
   if (value === BID_CANCELLED) return A.yourNumbersCancelled || "All your numbers were cancelled";
   const label = isClosestMode(auction) ? A.yourBestNumber || A.yourBid : A.yourBid;
-  return `${label}: ${symbol || ""}${Number(value).toFixed(2)}`;
+  return `${label}: ${symbol || ""}${formatNumber(value)}`;
 }
 
 /**

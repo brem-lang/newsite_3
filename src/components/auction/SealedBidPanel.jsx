@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { sealedStep, snapToStep, maxOpenNumber, openNumbersQuota } from "@/lib/auction";
 
+import { formatNumber } from "@/lib/currency";
 /**
  * Open Numbers console: the player submits unique numbers from $0.01 up to one
  * cent below the selling price. The lowest unique number wins; a number picked
@@ -31,7 +32,7 @@ export default function SealedBidPanel({
   const step = sealedStep(auction);
   const burned = bidState?.burned || [];
   const mine = bidState?.mine || [];
-  const fmt = (n) => Number(n).toFixed(2);
+  const fmt = (n) => formatNumber(n);
   const nf = (n) => Number(n).toLocaleString("en-GB");
   const q = openNumbersQuota(auction, bidState);
   // Fair participation limits from the server. Free and paid numbers, and

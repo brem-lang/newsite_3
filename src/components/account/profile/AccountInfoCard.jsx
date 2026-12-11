@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "@tanstack/react-router";
 import { IdCard, Wallet, CalendarDays, ChevronRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import { useWallet } from "@/lib/useWallet";
 
 export default function AccountInfoCard({ user, compact = false }) {
@@ -34,7 +34,7 @@ export default function AccountInfoCard({ user, compact = false }) {
           <Wallet className="w-3.5 h-3.5" /> {p.walletBalance}
         </span>
         <span className="flex items-center gap-1 text-sm font-bold">
-          {`${symbol}${(balance || 0).toFixed(2)}`}
+          {formatMoney((balance || 0))}
           <ChevronRight className={`w-4 h-4 text-muted-foreground ${""}`} />
         </span>
       </Link>

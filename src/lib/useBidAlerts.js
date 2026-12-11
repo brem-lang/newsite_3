@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { auctionKeys } from "@/lib/queries/keys";
 import { useI18n } from "@/lib/i18n";
 
+import { formatMoney } from "@/lib/currency";
 const CLOSED = new Set(["ended", "voided", "voiding"]);
 const FIELDS = "id, title, current_price, round, status, subscriber_ids";
 // Supabase realtime accepts at most 100 values in an `in` filter.
@@ -77,7 +78,7 @@ export function useBidAlerts(user) {
           toast.info(tr.notifications.bidChanged, {
             description: fmt(tr.notifications.bidChangedBody, {
               title: next.title,
-              price: `$${next.price.toFixed(2)}`,
+              price: formatMoney(next.price),
             }),
           });
         }

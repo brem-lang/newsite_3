@@ -9,7 +9,7 @@ import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { useWallet } from "@/lib/useWallet";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import {
   formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, methodsFor, topupProblem, topupErrorText, newRequestId,
 } from "@/lib/topup";
@@ -238,7 +238,7 @@ export default function Wallet() {
             <p className="text-xs text-muted-foreground">{t.wallet.balance}</p>
             {/* The route loader waits for the balance; nothing (not 0.00) until it's in. */}
             <p className="font-heading text-2xl font-bold leading-tight text-primary tabular-nums" dir="ltr">
-              {loading ? " " : `${symbol}${balance.toFixed(2)}`}
+              {loading ? " " : formatMoney(balance)}
             </p>
           </div>
           <Link
@@ -396,7 +396,7 @@ export default function Wallet() {
                       <Button size="sm" variant="ghost" onClick={() => setReceiptTxn(txn)} className="gap-1.5 px-2 sm:px-3"><Receipt className="w-3.5 h-3.5" /><span className="hidden sm:inline">{t.receipt.title}</span></Button>
                     </div>
                     <p className={cn("font-semibold", positive ? "text-success" : "text-foreground")}>
-                      {positive ? "+" : ""}{symbol}{Math.abs(txn.amount || 0).toFixed(2)}
+                      {positive ? "+" : ""}{formatMoney(Math.abs(txn.amount || 0))}
                     </p>
                   </div>
                 </div>

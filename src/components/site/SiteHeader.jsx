@@ -7,6 +7,7 @@ import { useWallet } from "@/lib/useWallet";
 import NotificationBell from "@/components/NotificationBell";
 import { Button } from "@/components/ui/button";
 
+import { formatMoney } from "@/lib/currency";
 export default function SiteHeader() {
   const { t, dir } = useI18n();
   const [user, setUser] = useState(null);
@@ -40,7 +41,7 @@ export default function SiteHeader() {
             <>
               <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary border border-border">
                 <WalletIcon className="w-4 h-4 text-primary" />
-                <span className="text-sm font-bold text-foreground">{t.common.currency}{balance.toFixed(2)}</span>
+                <span className="text-sm font-bold text-foreground">{formatMoney(balance)}</span>
               </div>
               <Link to="/wallet" className="hidden sm:block"><Button variant="ghost" size="icon" className="text-muted-foreground" title={t.nav.wallet}><WalletIcon className="w-4 h-4" /></Button></Link>
               <Link to="/account"><Button variant="ghost" size="icon" className="text-muted-foreground" title={t.nav.account}><CircleUserRound className="w-4 h-4" /></Button></Link>

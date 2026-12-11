@@ -20,6 +20,7 @@ import BottomNav from "@/components/BottomNav";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
+import { formatMoney } from "@/lib/currency";
 export default function Layout() {
   const { t, dir } = useI18n();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -91,8 +92,7 @@ export default function Layout() {
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary/70">
               <WalletIcon className="w-4 h-4 text-muted-foreground" />
               <span className="text-sm font-semibold">
-                {t.common.currency}
-                {balance.toFixed(2)}
+                {formatMoney(balance)}
               </span>
             </div>
             <Button asChild variant="ghost" size="icon" className="hidden sm:inline-flex" title={t.supportCenter.helpLink}>

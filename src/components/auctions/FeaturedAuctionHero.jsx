@@ -3,7 +3,7 @@ import { useNow } from "@/lib/useNow";
 import { useNavigate } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import { effectiveStatus, displayPrice, displayPriceKey, formatCountdownCompact, startHint } from "@/lib/auction";
 import { Image } from "@/components/ui/image";
 
@@ -61,7 +61,7 @@ export default function FeaturedAuctionHero({ auction }) {
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-muted/50 border border-border p-3 backdrop-blur-sm">
             <p className="text-[11px] font-semibold text-muted-foreground">{t.auction[displayPriceKey(auction, status)]}</p>
-            <p className="font-display text-2xl font-extrabold text-primary">{symbol}{displayPrice(auction, status).toFixed(2)}</p>
+            <p className="font-display text-2xl font-extrabold text-primary">{formatMoney(displayPrice(auction, status))}</p>
           </div>
           <div className="timer-glow rounded-xl p-3">
             <p className="text-[11px] font-semibold text-muted-foreground">{t.auction.timeRemaining}</p>

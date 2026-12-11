@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 const STATUS_CLS = {
   pending: "bg-warning/15 text-warning", approved: "bg-success/15 text-success", rejected: "bg-destructive/15 text-destructive"
 };
@@ -124,7 +125,7 @@ export default function AdminRefunds() {
                   return (
                     <tr key={r.id} className="hover:bg-secondary/30">
                       <td className="px-4 py-3 font-medium">{u ? (u.full_name || u.email) : isLabelLoading(users, r.user_id) ? <LabelPlaceholder /> : `…${r.user_id?.slice(-4)}`}</td>
-                      <td className="px-4 py-3">{isLabelLoading(txns, r.original_transaction_id) ? <LabelPlaceholder className="w-14" /> : `${t.common.currency}${Math.abs(txn?.amount || 0).toFixed(2)}`}</td>
+                      <td className="px-4 py-3">{isLabelLoading(txns, r.original_transaction_id) ? <LabelPlaceholder className="w-14" /> : formatMoney(Math.abs(txn?.amount || 0))}</td>
                       <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{r.reason || "—"}</td>
                       <td className="px-4 py-3 text-end">
                         <div className="flex items-center justify-end gap-2">
@@ -161,7 +162,7 @@ export default function AdminRefunds() {
                   return (
                     <tr key={r.id} className="hover:bg-secondary/30">
                       <td className="px-4 py-3 font-medium">{u ? (u.full_name || u.email) : isLabelLoading(users, r.user_id) ? <LabelPlaceholder /> : `…${r.user_id?.slice(-4)}`}</td>
-                      <td className="px-4 py-3">{isLabelLoading(txns, r.original_transaction_id) ? <LabelPlaceholder className="w-14" /> : `${t.common.currency}${Math.abs(txn?.amount || 0).toFixed(2)}`}</td>
+                      <td className="px-4 py-3">{isLabelLoading(txns, r.original_transaction_id) ? <LabelPlaceholder className="w-14" /> : formatMoney(Math.abs(txn?.amount || 0))}</td>
                       <td className="px-4 py-3"><span className={cn("inline-block text-xs font-semibold rounded-full px-2.5 py-1", STATUS_CLS[r.status])}>{t.refund.status[r.status]}</span></td>
                       <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{r.admin_note || "—"}</td>
                     </tr>

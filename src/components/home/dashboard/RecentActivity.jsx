@@ -6,6 +6,7 @@ import { useNow } from "@/lib/useNow";
 import ActivityList from "@/components/home/dashboard/ActivityList";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 const FRESH_MS = 10_000; // a bid this new is highlighted
 
 /** "now", "12s ago", "4m ago", "2h ago", then a date. */
@@ -78,7 +79,7 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
               {/* Open Numbers: every number is public; a duplicate shows as cancelled. */}
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <span className={cn("text-sm font-extrabold tabular-nums", b.burned ? "text-muted-foreground line-through" : "text-primary")}>
-                  {b.amount == null ? "—" : `${t.common.currency}${Number(b.amount).toFixed(2)}`}
+                  {b.amount == null ? "—" : formatMoney(Number(b.amount))}
                 </span>
                 {b.burned ? (
                   <span className="rounded-full bg-secondary px-1.5 py-px text-[9px] font-bold uppercase text-muted-foreground">

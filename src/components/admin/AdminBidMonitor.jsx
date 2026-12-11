@@ -8,7 +8,7 @@ import { useInvalidateOn } from "@/lib/queries/live";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { CURRENCY_SYMBOL } from "@/lib/currency";
+import { CURRENCY_SYMBOL, formatMoney } from "@/lib/currency";
 import AdminPagination from "@/components/admin/AdminPagination";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
 
@@ -190,9 +190,9 @@ export default function AdminBidMonitor() {
                       {auctions[e.auction_id]?.title || (isLabelLoading(auctions, e.auction_id) ? <LabelPlaceholder /> : e.auction_id ? `…${String(e.auction_id).slice(-6)}` : "—")}
                     </Td>
                     <Td className="max-w-[160px] truncate">{who(e.user_id)}</Td>
-                    <Td className="font-mono">{e.amount != null ? `${CURRENCY_SYMBOL}${Number(e.amount).toFixed(2)}` : "—"}</Td>
+                    <Td className="font-mono">{e.amount != null ? formatMoney(Number(e.amount)) : "—"}</Td>
                     <Td className="font-mono text-muted-foreground">
-                      {CURRENCY_SYMBOL}{Number(e.price_before || 0).toFixed(2)} → {CURRENCY_SYMBOL}{Number(e.price_after || 0).toFixed(2)}
+                      {formatMoney(Number(e.price_before || 0))} → {formatMoney(Number(e.price_after || 0))}
                     </Td>
                     <Td>
                       <span

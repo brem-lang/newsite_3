@@ -24,6 +24,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogDescription
 } from "@/components/ui/dialog";
 
+import { formatMoney } from "@/lib/currency";
 const RESULTS = { where: { status: ["ended", "archived"] }, sort: "-created_date" };
 const PAGE_SIZE = 10;
 
@@ -65,7 +66,7 @@ export default function AdminResults() {
     if (!payment) return;
     const ok = await askConfirm({
       title: t.admin.results.markPaid,
-      description: `${a.title} · ${t.common.currency}${Number(payment.amount || 0).toFixed(2)}`,
+      description: `${a.title} · ${formatMoney(Number(payment.amount || 0))}`,
       confirmLabel: t.admin.results.markPaid,
     });
     if (!ok) return;
@@ -149,7 +150,7 @@ export default function AdminResults() {
 
                 <div className="grid grid-cols-3 gap-3 text-sm">
                   <Field label={t.admin.results.winner} value={u ? (u.full_name || u.email) : winnerLoading ? <LabelPlaceholder /> : "—"} />
-                  <Field label={t.admin.results.winningBid} value={`${t.common.currency}${(a.current_price || 0).toFixed(2)}`} />
+                  <Field label={t.admin.results.winningBid} value={formatMoney((a.current_price || 0))} />
                   <Field label={t.admin.results.participants} value={filled} />
                 </div>
 

@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 /*
  * Top-up currencies, shown inside Admin → Payment methods (one tab per
  * currency). Everyone who can open that screen sees them; only `fx.manage`
@@ -175,7 +176,7 @@ export function CurrencyRateCard({ rate, methodCount }) {
           {example ? (
             <span>
               {p.rateExampleLabel}{" "}
-              <span className="font-semibold text-foreground">{sign}{example.paid.toLocaleString("en-US", { minimumFractionDigits: 2 })} → ${example.usd.toFixed(2)}</span>
+              <span className="font-semibold text-foreground">{sign}{example.paid.toLocaleString("en-US", { minimumFractionDigits: 2 })} → {formatMoney(example.usd)}</span>
             </span>
           ) : null}
           {form.enabled && !methodCount ? <span className="font-medium text-warning">{p.rateNoMethods}</span> : null}

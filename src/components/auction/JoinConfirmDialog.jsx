@@ -5,7 +5,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useI18n } from "@/lib/i18n";
 
-const fmt = (n) => Number(n || 0).toFixed(2);
+import { formatNumber } from "@/lib/currency";
+const fmt = (n) => formatNumber(n);
 
 /** Asks before the entry fee leaves the wallet: fee, balance now and after. */
 export default function JoinConfirmDialog({ open, onOpenChange, fee, balance, symbol = "$", title, openNumbers = false, onConfirm }) {

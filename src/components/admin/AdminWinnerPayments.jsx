@@ -19,6 +19,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose, DialogForm
 } from "@/components/ui/dialog";
 
+import { formatMoney } from "@/lib/currency";
 const STATUSES = ["pending", "paid", "void"];
 
 /**
@@ -144,8 +145,8 @@ export default function AdminWinnerPayments() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label={t.admin.winnerPayments?.awaiting || "Awaiting payment"} value={`${t.common.currency}${Number(totals.pending).toFixed(2)}`} tone="amber" />
-        <Stat label={t.admin.winnerPayments?.collected || "Collected"} value={`${t.common.currency}${Number(totals.paid).toFixed(2)}`} tone="emerald" />
+        <Stat label={t.admin.winnerPayments?.awaiting || "Awaiting payment"} value={formatMoney(Number(totals.pending))} tone="amber" />
+        <Stat label={t.admin.winnerPayments?.collected || "Collected"} value={formatMoney(Number(totals.paid))} tone="emerald" />
         <Stat label={t.admin.winnerPayments?.wins || "Total wins"} value={totals.count} />
       </div>
 
@@ -184,7 +185,7 @@ export default function AdminWinnerPayments() {
                     </p>
                   </div>
                   <div className="text-end">
-                    <p className="font-heading text-lg font-bold">{t.common.currency}{Number(r.amount || 0).toFixed(2)}</p>
+                    <p className="font-heading text-lg font-bold">{formatMoney(Number(r.amount || 0))}</p>
                     <StatusBadge status={r.status} t={t} />
                   </div>
                 </div>

@@ -8,7 +8,7 @@ import { accountKeys } from "@/lib/queries/keys";
 import { Trophy, Clock, XCircle, MinusCircle, Gavel, ArrowLeft, Heart, Search, Compass, Pencil, KeyRound, ShieldCheck, LogOut, LifeBuoy } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import { effectiveStatus } from "@/lib/auction";
 import { Image } from "@/components/ui/image";
 import { Badge } from "@/components/ui/badge";
@@ -226,7 +226,7 @@ export default function Account() {
                 {a.image_url ? <Image src={a.image_url} alt={a.title} className="w-10 h-10 rounded-lg shrink-0" fittingType="fill" /> : <div className="w-10 h-10 rounded-lg bg-muted grid place-items-center"><Gavel className="w-4 h-4 text-muted-foreground/50" /></div>}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold line-clamp-1">{a.title}</p>
-                  <p className="text-xs text-muted-foreground">{cur}{(a.current_price || 0).toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">{formatMoney((a.current_price || 0))}</p>
                 </div>
               </Link>
             ))}
@@ -319,8 +319,8 @@ export default function Account() {
                   </div>
                   <div className="grid grid-cols-3 gap-4 text-sm">
                     <Field label={t.account.myBids} value={p.count} />
-                    <Field label={t.account.highest} value={`${cur}${p.highest.toFixed(2)}`} />
-                    <Field label={t.account.currentPrice} value={`${cur}${(p.auction.current_price || 0).toFixed(2)}`} />
+                    <Field label={t.account.highest} value={formatMoney(p.highest)} />
+                    <Field label={t.account.currentPrice} value={formatMoney((p.auction.current_price || 0))} />
                   </div>
                   <Link to="/auction/$id" params={{ id: p.auction.id }} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline self-start mt-1">
                     {t.account.viewAuction}

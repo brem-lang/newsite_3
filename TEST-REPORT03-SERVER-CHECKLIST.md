@@ -134,9 +134,9 @@ The report said: logging in from `/login?returnTo=/wallet` opened `/auctions`. T
 - [ ] Expected: you land on `/wallet`.
 - If you land on `/auctions`, note: the exact URL of the login page, whether the welcome tour appeared, the browser, and whether it was the account's first login. Put it in Results.
 
-### 3.2 🔧 Price format (#7)
+### 3.2 Price format (#7): code ready, deploy the front end
 
-Once shipped, every price is "$6,750.00": dollar sign, thousands separator, 2 decimals, no "USD" before or after.
+After deploying the front end, every price is "$6,750.00": dollar sign, thousands separator, 2 decimals, no "USD" before or after. Negative amounts show "−$5.00". CSV exports keep plain numbers (6750.00) so spreadsheets can read them. Top-up amounts in pesos still show "₱".
 - [ ] Check: home cards, /auctions, auction page (price, entry fee, extra number price, Submit button), wallet history, receipts, winner payment page, admin auctions list, Analytics, Live monitor, Refunds, Winner payments.
 
 ### 3.3 Image types (#8): JPG, PNG, WebP or AVIF only

@@ -23,6 +23,7 @@ import EditUserDialog from "@/components/admin/EditUserDialog";
 import PermissionsDialog from "@/components/admin/PermissionsDialog";
 import SelectField from "@/components/ui/select-field";
 
+import { formatMoney } from "@/lib/currency";
 const NONE = [];
 const NO_MAP = {};
 
@@ -174,8 +175,8 @@ export default function AdminUsers() {
     const reason = balanceForm.note.trim();
     if (!reason) { toast.error("Enter a reason for this adjustment"); return; }
     const ok = await confirm({
-      title: `${balanceForm.dir === "credit" ? "Credit" : "Debit"} $${amount.toFixed(2)}?`,
-      description: `${balanceUser.full_name || balanceUser.email}: ${balanceForm.dir === "credit" ? "add" : "deduct"} $${amount.toFixed(2)}. Reason: ${reason}`,
+      title: `${balanceForm.dir === "credit" ? "Credit" : "Debit"} ${formatMoney(amount)}?`,
+      description: `${balanceUser.full_name || balanceUser.email}: ${balanceForm.dir === "credit" ? "add" : "deduct"} ${formatMoney(amount)}. Reason: ${reason}`,
       confirmLabel: balanceForm.dir === "credit" ? "Credit" : "Debit",
       destructive: balanceForm.dir === "debit",
     });
@@ -290,7 +291,7 @@ export default function AdminUsers() {
                       <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1.5"><Gavel className="w-3.5 h-3.5" />{t.admin.users.bidsCount} ({profile.bids.length})</p>
                       <div className="space-y-1 max-h-40 overflow-y-auto">
                         {profile.bids.length === 0 ? <p className="text-sm text-muted-foreground">—</p> : profile.bids.map((b) => (
-                          <div key={b.id} className="text-sm flex justify-between"><span className="text-muted-foreground">{new Date(b.created_date).toLocaleDateString("en-GB")}</span><span className="font-semibold">{t.common.currency}{b.amount.toFixed(2)}</span></div>
+                          <div key={b.id} className="text-sm flex justify-between"><span className="text-muted-foreground">{new Date(b.created_date).toLocaleDateString("en-GB")}</span><span className="font-semibold">{formatMoney(b.amount)}</span></div>
                         ))}
                       </div>
                     </div>
@@ -298,7 +299,7 @@ export default function AdminUsers() {
                       <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" />{t.admin.users.title}</p>
                       <div className="space-y-1 max-h-40 overflow-y-auto">
                         {profile.txns.length === 0 ? <p className="text-sm text-muted-foreground">—</p> : profile.txns.map((x) => (
-                          <div key={x.id} className="text-sm flex justify-between"><span className="text-muted-foreground truncate">{x.description || x.type}</span><span className={cn("font-semibold", (x.amount || 0) >= 0 ? "text-success" : "text-destructive")}>{(x.amount || 0) >= 0 ? "+" : ""}{t.common.currency}{Math.abs(x.amount || 0).toFixed(2)}</span></div>
+                          <div key={x.id} className="text-sm flex justify-between"><span className="text-muted-foreground truncate">{x.description || x.type}</span><span className={cn("font-semibold", (x.amount || 0) >= 0 ? "text-success" : "text-destructive")}>{(x.amount || 0) >= 0 ? "+" : ""}{formatMoney(Math.abs(x.amount || 0))}</span></div>
                         ))}
                       </div>
                     </div>

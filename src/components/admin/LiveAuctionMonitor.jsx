@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { closeQuota, isPaidExtraNumber } from "@/lib/auction";
 import NumberPoolPanel, { useNumberPool } from "@/components/admin/NumberPoolPanel";
 
-const money = (n) => Number(n || 0).toFixed(2);
+import { formatNumber } from "@/lib/currency";
+const money = (n) => formatNumber(n);
 const time = (d) => (d ? new Date(d).toLocaleString("en-GB") : "");
 
 export function useLiveAuctionStats(auction, bids = [], credits = [], txns = []) {

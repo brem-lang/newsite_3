@@ -9,6 +9,7 @@ import { Image } from "@/components/ui/image";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 export default function SiteHero({ auctions, loading, authed, content, contentLoading = false }) {
   const { t } = useI18n();
   const { title: heroTitle, subtitle: heroSubtitle } = heroCopy(content, t);
@@ -186,8 +187,7 @@ export function FeaturedHeroCard({ auction, preview = false }) {
           <div>
             <p className="text-[11px] text-muted-foreground">{t.auction[headlinePriceLabel(auction)]}</p>
             <p className="font-display text-2xl font-extrabold text-primary">
-              {t.common.currency}
-              {headlinePrice(auction).toFixed(2)}
+              {formatMoney(headlinePrice(auction))}
             </p>
           </div>
           <div className="text-end">

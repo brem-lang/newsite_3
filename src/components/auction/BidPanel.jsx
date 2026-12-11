@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+import { formatMoney } from "@/lib/currency";
 export default function BidPanel({ subscribed, status, nextBid, bidIncrement, bidAmount, setBidAmount, onBid, actionLoading, maxBid, setMaxBid }) {
   const { t } = useI18n();
   if (!subscribed || status === "ended") return null;
@@ -18,7 +19,7 @@ export default function BidPanel({ subscribed, status, nextBid, bidIncrement, bi
     <div className="space-y-3">
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">{t.auction.yourBid}</span>
-        <span className="text-xs text-muted-foreground">{t.auction.minBid}: {t.common.currency}{nextBid.toFixed(2)}</span>
+        <span className="text-xs text-muted-foreground">{t.auction.minBid}: {formatMoney(nextBid)}</span>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {chips.map((c) => (

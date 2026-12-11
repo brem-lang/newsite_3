@@ -1,7 +1,7 @@
 import React from "react";
 import { Trophy, MinusCircle } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 
 /** Prominent "who won" banner shown as soon as an auction ends. */
 export default function WinnerAnnouncement({ auction, status, youWon = false }) {
@@ -40,7 +40,7 @@ export default function WinnerAnnouncement({ auction, status, youWon = false }) 
             {youWon ? t.auction.winTitle : name || t.auction.wonBy}
           </p>
           <p className="text-sm font-semibold text-success">
-            {symbol}{Number(auction?.current_price || 0).toFixed(2)}
+            {formatMoney(Number(auction?.current_price || 0))}
           </p>
         </div>
       </div>

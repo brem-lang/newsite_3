@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { buildLeaderboard } from "@/lib/leaderboard";
 import { formatDateTime } from "@/lib/format";
 
+import { formatMoney } from "@/lib/currency";
 const RANK_STYLES = [
   "bg-warning text-warning-foreground",
   "bg-muted text-muted-foreground",
@@ -82,7 +83,7 @@ export default function Leaderboard({
                 {r.masked ? (
                   <span className="text-sm font-bold text-muted-foreground tabular-nums">••••</span>
                 ) : (
-                   <span className={cn("block text-sm font-bold tabular-nums", first ? "text-primary" : "text-foreground")}>{t.common.currency}{r.amount.toFixed(2)}</span>
+                   <span className={cn("block text-sm font-bold tabular-nums", first ? "text-primary" : "text-foreground")}>{formatMoney(r.amount)}</span>
                 )}
                 {closest && !r.masked && first && (
                   <span className="block text-[10px] font-semibold text-muted-foreground">
@@ -125,7 +126,7 @@ export default function Leaderboard({
                       </span>
                     )}
                     <span className={cn("text-sm font-bold tabular-nums", b.burned ? "text-accent line-through" : "text-foreground")}> 
-                      {b.amount == null ? "••••" : `${t.common.currency}${Number(b.amount).toFixed(2)}`}
+                      {b.amount == null ? "••••" : formatMoney(Number(b.amount))}
                     </span>
                   </div>
                 </div>

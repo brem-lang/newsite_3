@@ -16,7 +16,7 @@ import VerificationNotice from "@/components/auction/VerificationNotice";
 import PullToRefresh from "@/components/PullToRefresh";
 import BottomSheet from "@/components/ui/bottom-sheet";
 import useSwipe from "@/lib/useSwipe";
-import { Money } from "@/lib/currency";
+import { Money, formatMoney } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Leaderboard from "@/components/auction/Leaderboard";
@@ -204,7 +204,7 @@ export default function MobileAuctionDetail({
       const snapped = snapToStep(auction, bidAmount);
       const bad = validClosestAmount(auction, snapped || bidAmount, bidState);
       if (bad) {
-        toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol || "$"}${maxOpenNumber(auction).toFixed(2)}`));
+        toast.error(String(t.auction[bad] || bad).replace("{max}", formatMoney(maxOpenNumber(auction))));
         return;
       }
       if (snapped !== String(bidAmount)) setBidAmount(snapped);
@@ -214,7 +214,7 @@ export default function MobileAuctionDetail({
     const amount = Number(bidAmount);
     // Never swap a too-low or empty amount for the minimum: say so instead.
     if (!sealed && (!amount || amount < nextBid)) {
-      toast.error(t.auction.tooLowMin.replace("{min}", `${symbol || "$"}${Number(nextBid).toFixed(2)}`));
+      toast.error(t.auction.tooLowMin.replace("{min}", formatMoney(Number(nextBid))));
       return;
     }
     setConfirmAmount(amount);

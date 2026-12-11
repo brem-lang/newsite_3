@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Receipt } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 /** Compact wallet activity feed, newest first. */
 export default function ActivityList({ transactions = [], loading, limit = 6 }) {
   const { t } = useI18n();
@@ -66,7 +67,7 @@ export default function ActivityList({ transactions = [], loading, limit = 6 }) 
                 credit ? "text-success" : "text-destructive"
               )}
             >
-              {credit ? "+" : "−"}{t.common.currency}{Math.abs(amount).toFixed(2)}
+              {credit ? "+" : "−"}{formatMoney(Math.abs(amount))}
             </span>
           </div>
         );

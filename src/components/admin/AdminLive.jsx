@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { formatCountdownCompact, closeQuota } from "@/lib/auction";
 import LiveAuctionMonitor, { useLiveAuctionStats } from "@/components/admin/LiveAuctionMonitor";
 
+import { formatMoney } from "@/lib/currency";
 const NONE = [];
 
 const liveListQuery = () => ({
@@ -279,8 +280,8 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
           </span>
           <span className="font-semibold truncate">
             {leader ? (leader.full_name || leader.email?.split("@")[0]) : t.auction.noBids}
-            {s.isSealed && s.closest && <span className="text-muted-foreground font-normal tabular-nums"> · {currency}{Number(s.closest.amount).toFixed(2)}</span>}
-            {!s.isSealed && <span className="text-muted-foreground font-normal tabular-nums"> · {currency}{Number(a.current_price || 0).toFixed(2)}</span>}
+            {s.isSealed && s.closest && <span className="text-muted-foreground font-normal tabular-nums"> · {formatMoney(Number(s.closest.amount))}</span>}
+            {!s.isSealed && <span className="text-muted-foreground font-normal tabular-nums"> · {formatMoney(Number(a.current_price || 0))}</span>}
           </span>
         </div>
 
@@ -288,7 +289,7 @@ function LiveCard({ auction: a, users, data, now, currency, t, ending, onOpen, o
           <div className="flex flex-wrap gap-1.5">
             {s.burnedNumbers.slice(0, 8).map((n) => (
               <span key={n} className="rounded-lg bg-warning/10 border border-warning/25 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-warning line-through">
-                {currency}{n.toFixed(2)}
+                {formatMoney(n)}
               </span>
             ))}
             {s.burnedNumbers.length > 8 && (

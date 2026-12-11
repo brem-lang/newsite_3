@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatIn, formatRate, quoteTopup } from "@/lib/topup";
 
+import { formatMoney } from "@/lib/currency";
 /**
  * Preview shown before a top-up is submitted: what the member pays (in the
  * method's currency), the flat fee, the rate, and the dollars their wallet
@@ -30,7 +31,7 @@ export default function TopupQuote({ amount, rate, className, compact = false })
       ))}
       <div className="flex items-center justify-between gap-3 border-t border-border pt-1.5">
         <span className="font-semibold">{tu.youGet}</span>
-        <span className="tabular-nums font-extrabold text-success">${q.usd.toFixed(2)}</span>
+        <span className="tabular-nums font-extrabold text-success">{formatMoney(q.usd)}</span>
       </div>
       {!compact && <p className="text-[11px] leading-snug text-muted-foreground">{tu.rateNote}</p>}
     </div>

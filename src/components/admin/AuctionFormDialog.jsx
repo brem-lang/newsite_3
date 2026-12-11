@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
-import { CURRENCY_SYMBOL } from "@/lib/currency";
+import { CURRENCY_SYMBOL, formatMoney } from "@/lib/currency";
 import ImagePicker, { isAllowedImageUrl } from "@/components/admin/ImagePicker";
 import { useDiscardGuard, useConfirm } from "@/components/admin/ConfirmDialog";
 import { logAdminAction } from "@/lib/adminAudit";
@@ -447,10 +447,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                   {fmt(t.admin.fields.onSummary || "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Lowest unique number wins.", {
                     free: onFree,
                     extra: onExtraMax,
-                    price: `${CURRENCY_SYMBOL}${onExtraPrice.toFixed(2)}`,
+                    price: formatMoney(onExtraPrice),
                     total: onFree + onExtraMax,
                     min: `${CURRENCY_SYMBOL}0.01`,
-                    max: `${CURRENCY_SYMBOL}${onMaxNumber.toFixed(2)}`,
+                    max: formatMoney(onMaxNumber),
                   })}
                 </p>
                 </fieldset>

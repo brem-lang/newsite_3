@@ -7,7 +7,7 @@ import { accountKeys } from "@/lib/queries/keys";
 import { Users, Clock, TrendingUp, ArrowLeft, AlertTriangle, Trophy, Zap } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency, Money } from "@/lib/currency";
+import { useCurrency, Money, formatMoney } from "@/lib/currency";
 import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, maxOpenNumber, closeQuota, startHint } from "@/lib/auction";
 import { useWallet } from "@/lib/useWallet";
 import { useNow, useRerenderAt } from "@/lib/useNow";
@@ -167,7 +167,7 @@ export default function AuctionDetail() {
       const res = await base44.functions.invoke("auctionFreeNumber", { auction_id: auction.id, near: amt });
       const n = res?.data?.suggestion;
       if (n == null) { toast.error(errorKey(code)); return; }
-      const pretty = `${symbol}${Number(n).toFixed(2)}`;
+      const pretty = formatMoney(Number(n));
       toast.error(
         (t.auction.burnedSuggest || "That number is burned. The closest free number is {number}.")
           .replace("{number}", pretty),
@@ -198,9 +198,9 @@ export default function AuctionDetail() {
       const bad = validClosestAmount(auction, amt, bidState);
       // A cancelled number gets the same "closest free number" offer as a server refusal.
       if (bad === "errNumberBurned") { if (!isAuto) suggestFreeNumber(amt, "number_burned"); return false; }
-      if (bad) { toast.error(String(t.auction[bad] || bad).replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`)); return false; }
+      if (bad) { toast.error(String(t.auction[bad] || bad).replace("{max}", formatMoney(maxOpenNumber(auction)))); return false; }
     } else if (!amt || amt < nextBid) {
-      if (!isAuto) toast.error(t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`));
+      if (!isAuto) toast.error(t.auction.tooLowMin.replace("{min}", formatMoney(Number(nextBid))));
       return false;
     }
     // A bid is a promise, not a payment: the wallet is never required to cover
@@ -248,9 +248,9 @@ export default function AuctionDetail() {
             toast.error(
               (t.auction.insufficientFeeFunds ||
                 "Each number in this auction costs {fee}. Your balance is {balance} — deposit {needed} more to keep bidding.")
-                .replace("{fee}", `${symbol}${fee.toFixed(2)}`)
-                .replace("{balance}", `${symbol}${have.toFixed(2)}`)
-                .replace("{needed}", `${symbol}${needed.toFixed(2)}`),
+                .replace("{fee}", formatMoney(fee))
+                .replace("{balance}", formatMoney(have))
+                .replace("{needed}", formatMoney(needed)),
               { action: { label: t.auction.depositNow, onClick: () => { window.location.hash = ""; navigateToWallet(); } } }
             );
           }
@@ -316,16 +316,16 @@ export default function AuctionDetail() {
         setBidAmount("");
         const paid = Number(res.data?.fee || 0);
         const feeNote = paid > 0
-          ? ` · ${(t.auction.onCharged || "{price} charged").replace("{price}", `${symbol}${paid.toFixed(2)}`)}`
+          ? ` · ${(t.auction.onCharged || "{price} charged").replace("{price}", formatMoney(paid))}`
           : "";
         if (res.data?.burned) toast.error(`${t.auction.sealedBurnedNow}${feeNote}`);
-        else toast.success(`${t.auction.sealedSubmitted}: ${symbol}${amt.toFixed(2)}${feeNote}`);
+        else toast.success(`${t.auction.sealedSubmitted}: ${formatMoney(amt)}${feeNote}`);
         return !res.data?.burned;
       }
       if (res.data?.extended && !isAuto) {
         toast.info(t.auction.antiSnipeExtended || "Last-second bid: the auction clock was extended.");
       }
-      if (!isAuto) toast.success(`${symbol}${amt.toFixed(2)} ✓`);
+      if (!isAuto) toast.success(`${formatMoney(amt)} ✓`);
       return true;
     } catch (e) {
       toast.error(errorKey(e?.message));
@@ -342,7 +342,7 @@ export default function AuctionDetail() {
     not_live: t.auction.notLive,
     not_subscribed: t.auction.notSubscribed,
     verification_pending: t.auction.needVerification,
-    tooLow: t.auction.tooLowMin.replace("{min}", `${symbol}${Number(nextBid).toFixed(2)}`),
+    tooLow: t.auction.tooLowMin.replace("{min}", formatMoney(Number(nextBid))),
     already_top: t.auction.alreadyTop,
     number_burned: t.auction.errNumberBurned,
     
@@ -351,7 +351,7 @@ export default function AuctionDetail() {
     extra_bids_disabled: t.auction.errExtraBidsDisabled,
     duplicate_own: t.auction.errDuplicateOwn,
     out_of_range: (t.auction.errOutOfRange || "")
-      .replace("{max}", `${symbol}${maxOpenNumber(auction).toFixed(2)}`),
+      .replace("{max}", formatMoney(maxOpenNumber(auction))),
     bad_step: t.auction.errBadStep,
     insufficient_funds_for_fee: t.auction.insufficientBidFunds,
     "Auction ended": t.auction.ended,
@@ -513,7 +513,7 @@ export default function AuctionDetail() {
               <Stat icon={Users} label={t.auction.seats} value={`${filled}/${auction.max_subscribers}`} color="text-accent" />
               <Stat icon={Clock} label={t.auction.duration} value={formatDuration(auction.duration_minutes, t)} color="text-primary" />
               {sealed
-                ? <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={`${symbol}${Number(auction.target_price || 0).toFixed(2)}`} color="text-success" />
+                ? <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={formatMoney(Number(auction.target_price || 0))} color="text-success" />
                 : <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={`${symbol}${auction.bid_increment}`} color="text-success" />}
             </div>
             {subscribed && <MyBidsCard auction={auction} bidState={bidState} />}

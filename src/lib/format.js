@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/currency";
 // Shared formatting helpers so the wallet log reads the same everywhere.
 
 export function formatDateTime(value, locale) {
@@ -17,7 +18,7 @@ export function formatDateTime(value, locale) {
 export function formatAmount(amount) {
   const n = Number(amount || 0);
   const sign = n > 0 ? "+" : n < 0 ? "−" : "";
-  return `${sign}${Math.abs(n).toFixed(2)}`;
+  return `${sign}${formatNumber(Math.abs(n))}`;
 }
 
 export const TX_TYPES = ["topup", "subscription", "winning_bid", "refund"];

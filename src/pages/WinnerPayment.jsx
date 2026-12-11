@@ -7,6 +7,7 @@ import { Trophy, Clock, CheckCircle2, XCircle, Mail, PackageCheck } from "lucide
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
+import { formatMoney } from "@/lib/currency";
 /**
  * Winner payment link: the winner is never charged from their wallet, so this
  * page shows what is owed and how to settle it manually with the team.
@@ -58,7 +59,7 @@ export default function WinnerPayment() {
       <div className="native-panel rounded-2xl p-5 space-y-4">
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-sm text-muted-foreground">{t.pay?.amountDue || "Amount due"}</span>
-          <span className="font-heading text-2xl font-bold">{t.common.currency}{Number(payment.amount || 0).toFixed(2)}</span>
+          <span className="font-heading text-2xl font-bold">{formatMoney(Number(payment.amount || 0))}</span>
         </div>
 
         <div className="flex items-center gap-2 text-sm">

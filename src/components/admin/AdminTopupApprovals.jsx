@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatIn, formatRate, useTopupRates } from "@/lib/topup";
 
+import { formatMoney } from "@/lib/currency";
 const NONE = [];
 
 /** Every top-up waiting for staff. */
@@ -62,7 +63,7 @@ export default function AdminTopupApprovals() {
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState("");
 
-  const money = (v) => `${t.common.currency}${Math.abs(Number(v || 0)).toFixed(2)}`;
+  const money = (v) => formatMoney(Math.abs(Number(v || 0)));
   const nameOf = (x) => {
     const u = users[x.user_id];
     return u ? u.full_name || u.email : `…${x.user_id?.slice(-4)}`;

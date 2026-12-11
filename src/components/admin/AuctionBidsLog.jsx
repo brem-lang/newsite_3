@@ -5,6 +5,7 @@ import { auctionBidsQuery } from "@/lib/queries/admin";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+import { formatMoney } from "@/lib/currency";
 /**
  * Full bid history for one auction: current (live) round plus every archived
  * round, with the bidder identity resolved from the users map.
@@ -95,7 +96,7 @@ export default function AuctionBidsLog({ auction, users = {}, defaultOpen = fals
                           )}
                         </span>
                         <span className="shrink-0 text-end">
-                          <span className={cn("font-semibold", b.burned && "line-through text-muted-foreground")}>{currency}{Number(b.amount || 0).toFixed(2)}</span>
+                          <span className={cn("font-semibold", b.burned && "line-through text-muted-foreground")}>{formatMoney(Number(b.amount || 0))}</span>
                           <span className="block text-[11px] text-muted-foreground">
                             {b.created_date ? new Date(b.created_date).toLocaleString("en-GB") : ""}
                           </span>

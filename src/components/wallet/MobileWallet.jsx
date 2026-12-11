@@ -6,7 +6,7 @@ import {
   Clock, CheckCircle2, XCircle, Trophy, RotateCcw, Receipt, ChevronRight, ChevronDown, Hash, Info
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatMoney } from "@/lib/currency";
 import { formatIn, currencySymbol } from "@/lib/topup";
 import TopupQuote from "@/components/wallet/TopupQuote";
 import CurrencyPicker from "@/components/wallet/CurrencyPicker";
@@ -87,9 +87,8 @@ export default function MobileWallet({
                 <p className="text-[11px] font-bold text-muted-foreground">{t.wallet.balance}</p>
                 <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-display text-[28px] leading-none font-extrabold tracking-tight tabular-nums break-all text-primary">
-                    {Number(balance || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {formatMoney(balance)}
                   </span>
-                  <span className="text-[12px] font-bold text-primary/70">{code}</span>
                 </div>
               </div>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-primary/40 bg-primary/10 text-primary" aria-hidden="true">
@@ -313,7 +312,7 @@ export default function MobileWallet({
                               "shrink-0 font-display text-[15px] font-extrabold leading-none tabular-nums",
                               positive ? "text-success" : "text-foreground"
                             )}>
-                              {positive ? "+" : "−"}{symbol}{Math.abs(txn.amount || 0).toFixed(2)}
+                              {positive ? "+" : "−"}{formatMoney(Math.abs(txn.amount || 0))}
                             </p>
                           </div>
                           <div className="flex items-center gap-2 mt-2">
