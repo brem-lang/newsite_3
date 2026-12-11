@@ -1,6 +1,6 @@
 # Test report 03: results
 
-Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commit `a9c5e85`). Run on the live server (bidkita.com) on **2026-12-11** by Claude Code.
+Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commits `a9c5e85` and `670db82`). Run on the live server (bidkita.com) on **2026-12-11** by Claude Code. 4.8 and 3.3 were re-tested after deploying `670db82`.
 
 ## Summary
 
@@ -8,11 +8,11 @@ Checklist: `TEST-REPORT03-SERVER-CHECKLIST.md` (commit `a9c5e85`). Run on the li
 |---|---|
 | Build | ✅ `bun run build` passes (prerender + CSP step OK) |
 | Deploy | ✅ Migration `20261214000000_refund_winner_and_log_actor` applied. ✅ Frontend deployed. Edge function: no change in this commit (already identical to live). |
-| Passed | 0.1, 0.3 (log actor, refund rule, site text), 4.3 (cron, nothing overdue), 4.7, 4.9, 4.10 |
-| **Failed** | **4.8 login rate limit**: 15 wrong passwords in a row were never blocked |
+| Passed | 0.1, 0.3 (log actor, refund rule, site text), 3.3 (bucket check), 4.3 (cron, nothing overdue), 4.7, **4.8 (re-tested after 670db82)**, 4.9, 4.10 |
+| Failed | none. 4.8 failed on the first run and passes after the fix (see 4.8). |
 | Owner / admin tasks still open | 2.1, 2.2, 2.4, 2.5 (data clean-up and decisions; not done on purpose) |
 | Not run (need a person in a browser, a real mailbox, or live auctions) | 3.1, 4.1, 4.2, 4.4, 4.5, 4.6, the "Starts/Ends on time" part of 4.3, staff idle logout in 4.7 |
-| Waiting for code (🔧) | 2.3, 3.2, 3.3 |
+| Waiting for code (🔧) | 2.3, 3.2 |
 
 ---
 
@@ -112,7 +112,7 @@ No live auctions right now.
 |---|---|
 | 3.1 Login returnTo | ⏸ **Not run.** It needs a real sign-in, and test account passwords aren't stored on the server. Code review: `_app.tsx` redirects signed-out users to `/login?returnTo=<path>`, and `Login.jsx` sends them to `postLoginDest()`, which returns the validated `returnTo` and falls back to `/auctions` **only when returnTo is missing or rejected**. So landing on `/auctions` means the login page was opened **without** `returnTo` (for example from the header "Sign in" link, or a fresh tab). Please reproduce with the steps in the checklist and note the exact login URL. |
 | 3.2 Price format | 🔧 waiting for code |
-| 3.3 GIF upload | 🔧 waiting for code |
+| 3.3 Image types | ✅ Bucket check passes: after migration `20261215010000_auction_image_types`, `allowed_mime_types = {image/jpeg,image/png,image/webp,image/avif}` (GIF removed). The new hint "JPG, PNG, WebP or AVIF" is in the live bundle. ⏸ Upload tests in the admin UI not run. |
 
 ---
 
@@ -138,13 +138,33 @@ GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED=true
 
 These match the owner's decision. ⏸ Staff idle logout in `/admin` needs a browser left idle. **Not run.**
 
-### 4.8 Login rate limit: ❌ **Fail**
+### 4.8 Login protection: ✅ **Pass** (after fix; failed on the first run)
 
-15 wrong-password attempts for `testuser10@bidkita.test` against `https://bidkita.com/auth/v1/token?grant_type=password` returned `400` all 15 times. None returned **429**.
+**First run (before the fix): ❌ Fail.** 15 wrong-password attempts for `testuser10@bidkita.test` against `https://bidkita.com/auth/v1/token?grant_type=password` all returned `400`. None were blocked.
 
-GoTrue limits `/token` by `GOTRUE_RATE_LIMIT_TOKEN_REFRESH` (default 150 requests per 5 min per IP), so a brute-force attempt isn't blocked in practice.
+**Fix deployed (commit `670db82`, 2026-12-11):**
+- Migration `20261215000000_login_lockout`: the `login_lockouts` table, the `hook_password_verification_attempt` hook and the `on_auth_user_password_changed` trigger. Dry-run clean, then applied.
+- `mazady-supabase-auth` env: `GOTRUE_HOOK_PASSWORD_VERIFICATION_ATTEMPT_ENABLED=true` and `..._URI=pg-functions://postgres/public/hook_password_verification_attempt`, then `docker compose up -d auth` (container healthy). Compose backup: `/home/newsite3/backups/mazady-docker-compose.yml-20261211-145903`.
+- A Cloudflare rate-limiting rule on `/auth/v1/token` was added by the owner.
 
-**Recommended fix:** a Cloudflare rate-limiting rule on `/auth/v1/token`, for example 10 requests per minute per IP. Re-test afterwards.
+**Re-test, account lockout** (sent straight to the server at `127.0.0.1:8005`, so Cloudflare isn't involved):
+
+| Attempt | Response |
+|---|---|
+| 1–5 (wrong password) | `400` "Invalid login credentials" |
+| 6–7 (wrong password) | `400` "Too many attempts. Try again in 15 minutes or reset your password." |
+
+- [x] `login_lockouts` shows the account with `failed_count = 5` and `locked_until` 15 minutes ahead.
+- [x] `delete from public.login_lockouts where user_id = '<id>'` unlocks by hand. The test lock was removed afterwards.
+- [ ] ⏸ The right password while locked is refused: not run (the test-account password isn't on the server).
+- [ ] ⏸ A password reset clears the lock: not run (needs the reset email).
+- [ ] ⏸ A correct sign-in before 5 failures resets the counter: not run (needs the password).
+
+**Re-test, Cloudflare** (through `https://bidkita.com`): after 5 wrong attempts, Cloudflare returns `429` "error code: 1015". The rule is live.
+
+**Remaining gap (optional):** the old cPanel hostname and the server IP still reach `/auth/v1` without Cloudflare. The account lockout covers that path, but there's no per-IP limit on it. Closing it is step 2 of the fix plan (allow only Cloudflare IPs for `/auth/v1/` in `zz_supabase_proxy.conf`).
+
+Trade-off: anyone who knows a member's email can lock that account for 15 minutes with 5 wrong passwords. The lock ends after 15 minutes or as soon as the member resets their password.
 
 ### 4.9 Database permissions: ✅ Pass
 
@@ -184,6 +204,6 @@ No user has a negative confirmed balance.
 | 4.5 | Archiving | ⏸ Not run | |
 | 4.6 | Password reset | ⏸ Not run | Needs a mailbox |
 | 4.7 | Session expiry | ✅ Pass (env) / ⏸ idle logout | |
-| 4.8 | Login rate limit | ❌ **Fail** | 15 wrong passwords and no 429. Add a Cloudflare rule. |
+| 4.8 | Login protection (account lockout) | ✅ Pass (re-test) | First run failed. After 670db82, the 6th wrong password returns "Too many attempts…". The Cloudflare rule returns 429. Right-password-while-locked and reset-clears-lock not run (need the password or mailbox). |
 | 4.9 | Database permissions | ✅ Pass | |
 | 4.10 | No negative balance | ✅ Pass | |
