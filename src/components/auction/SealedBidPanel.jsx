@@ -34,7 +34,18 @@ export default function SealedBidPanel({
   const fmt = (n) => Number(n).toFixed(2);
   const nf = (n) => Number(n).toLocaleString("en-GB");
   const q = openNumbersQuota(auction, bidState);
-  const lowBalance = q.nextFee > 0 && balance !== null && Number(balance) < q.nextFee;
+  // Fair participation limits from the server. Free and paid numbers, and
+  // cancelled ones, all count; wallet top-ups never raise them.
+  const p = bidState?.participation || null;
+  const dailyReached = !!p?.daily_reached;
+  const auctionReached = !!p?.auction_reached;
+  const limitMessage = dailyReached
+    ? (A.errDailyLimit || "You have reached your daily participation limit. You can participate again tomorrow.")
+    : auctionReached
+      ? (A.errParticipationLimit || "You have reached your maximum participation limit for this auction. You may still participate in other auctions, provided you have not reached your daily participation limit.")
+      : null;
+  const blocked = q.reached || !!limitMessage;
+  const lowBalance = !blocked && q.nextFee > 0 && balance !== null && Number(balance) < q.nextFee;
 
   // What will actually be submitted once the typed value is rounded to cents.
   const typed = String(bidAmount ?? "").trim();
@@ -44,7 +55,9 @@ export default function SealedBidPanel({
   const totalNumbers = Number(bidState?.total_numbers || 0);
   const freeNumbers = Number(bidState?.free_numbers || 0);
 
-  const badge = q.reached
+  const badge = limitMessage
+    ? { text: A.onLimitBadge || "Participation limit reached", cls: "bg-muted text-muted-foreground" }
+    : q.reached
     ? { text: A.onAllUsed || "All your numbers are used", cls: "bg-muted text-muted-foreground" }
     : q.freeLeft > 0
       ? { text: (A.onFreeLeftBadge || "{n} free numbers left").replace("{n}", nf(q.freeLeft)), cls: "bg-success/10 text-success" }
@@ -100,7 +113,7 @@ export default function SealedBidPanel({
           inputMode="decimal"
           autoComplete="off"
           value={bidAmount}
-          disabled={q.reached}
+          disabled={blocked}
           // Plain digits and one decimal point only: no "1e2", no "-5", no
           // "1,234" silently turning into another number.
           onChange={(e) => {
@@ -109,7 +122,7 @@ export default function SealedBidPanel({
             setBidAmount(dot === -1 ? raw : raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, ""));
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !actionLoading && !q.reached) {
+            if (e.key === "Enter" && !actionLoading && !blocked) {
               e.preventDefault();
               // A value that needs rounding is rounded first and shown, so the
               // player sees what a second Enter will submit.
@@ -127,7 +140,7 @@ export default function SealedBidPanel({
         />
         <Button
           onClick={onBid}
-          disabled={actionLoading || q.reached}
+          disabled={actionLoading || blocked}
           className="cyan-button h-12 w-full sm:w-auto px-6 font-bold gap-2"
         >
           {actionLoading ? A.bidding : (
@@ -140,6 +153,21 @@ export default function SealedBidPanel({
           )}
         </Button>
       </div>
+      {limitMessage && (
+        <p role="status" className="-mt-2 rounded-md bg-warning/10 px-2 py-1.5 text-[11px] font-semibold text-warning">
+          {limitMessage}
+        </p>
+      )}
+      {!limitMessage && (Number(p?.auction_cap) > 0 || Number(p?.daily_limit) > 0) && (
+        <p className="-mt-2 text-[11px] text-muted-foreground">
+          {[
+            Number(p.auction_cap) > 0 &&
+              (A.onAuctionLimitLine || "This auction: {used} of {cap} submissions").replace("{used}", nf(p.auction_used)).replace("{cap}", nf(p.auction_cap)),
+            Number(p.daily_limit) > 0 &&
+              (A.onDailyLimitLine || "Today: {used} of {cap}").replace("{used}", nf(p.daily_used)).replace("{cap}", nf(p.daily_limit)),
+          ].filter(Boolean).join(" · ")}
+        </p>
+      )}
       {showRounded && (
         <p className="-mt-2 text-[11px] font-semibold text-warning" dir="ltr">
           {(A.onRoundedTo || "Numbers use whole cents: this will be submitted as {n}.").replace("{n}", `${symbol}${snapped}`)}

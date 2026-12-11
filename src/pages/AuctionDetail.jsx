@@ -267,6 +267,31 @@ export default function AuctionDetail() {
           }
           return false;
         }
+        // Fair participation limits: per auction, per day, per request, cooldown.
+        if (code.startsWith("participation_limit_reached")) {
+          loadBidState();
+          if (!isAuto) toast.error(t.auction.errParticipationLimit || "You have reached your maximum participation limit for this auction. You may still participate in other auctions, provided you have not reached your daily participation limit.");
+          return false;
+        }
+        if (code.startsWith("daily_limit_reached")) {
+          loadBidState();
+          if (!isAuto) toast.error(t.auction.errDailyLimit || "You have reached your daily participation limit. You can participate again tomorrow.");
+          return false;
+        }
+        if (code.startsWith("cooldown")) {
+          const [, secs] = code.split(":");
+          loadBidState();
+          if (!isAuto) {
+            toast.error((t.auction.errCooldown || "Please wait {sec} before your next submission.")
+              .replace("{sec}", formatCountdown(Math.max(1, Number(secs || 1)) * 1000)));
+          }
+          return false;
+        }
+        if (code.startsWith("too_many_per_request")) {
+          const [, max] = code.split(":");
+          if (!isAuto) toast.error((t.auction.errTooManyPerRequest || "You can submit at most {max} number(s) at a time.").replace("{max}", String(max || 1)));
+          return false;
+        }
         // Your own number again: not cancelled, just already yours.
         if (code.startsWith("duplicate_own")) {
           if (!isAuto) toast.error(t.auction.errDuplicateOwn || "You already submitted that number.");
@@ -337,7 +362,9 @@ export default function AuctionDetail() {
     session_expired: t.auction.errSessionExpired,
     no_target_price: t.auction.errNoTargetPrice,
     insufficient_funds_for_bid: t.auction.insufficientBidFunds,
-  })[code] || friendlyFallback(code);
+    participation_limit_reached: t.auction.errParticipationLimit || "You have reached your maximum participation limit for this auction. You may still participate in other auctions, provided you have not reached your daily participation limit.",
+    daily_limit_reached: t.auction.errDailyLimit || "You have reached your daily participation limit. You can participate again tomorrow.",
+  })[String(code || "").replace(/^(participation_limit_reached|daily_limit_reached):.*$/, "$1")] || friendlyFallback(code);
 
   // Never show a raw server code or database message to a player: known
   // codes are mapped above, anything else gets a plain generic message.

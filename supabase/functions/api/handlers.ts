@@ -299,6 +299,10 @@ function classify(reason: string | null): { outcome: string; severity: string } 
     
     "quota_reached",
     "rate_limited",
+    "participation_limit_reached",
+    "daily_limit_reached",
+    "cooldown",
+    "too_many_per_request",
     "waiting_for_others",
     "extra_bids_disabled",
     "invalid_count",
@@ -783,14 +787,80 @@ async function joinAuction(user: Row, body: Payload) {
   return ok({ ok: true, status: res["status"] || a["status"] });
 }
 
+/**
+ * Participation-limit refusals as "code:detail" strings the bid panel reads.
+ * Null when the answer is not one of them.
+ */
+function participationError(res: Row): string | null {
+  switch (res["error"]) {
+    case "participation_limit_reached":
+      return `participation_limit_reached:${res["limit"] || 0}:${res["used"] || 0}`;
+    case "daily_limit_reached":
+      return `daily_limit_reached:${res["limit"] || 0}:${res["used"] || 0}`;
+    case "cooldown":
+      return `cooldown:${res["retry_after"] || 1}:${res["seconds"] || 0}`;
+    case "too_many_per_request":
+      return `too_many_per_request:${res["max"] || 1}`;
+    default:
+      return null;
+  }
+}
+
+/** Several Open Numbers in one request: notify cancelled owners, report each. */
+async function closestBatchResult(user: Row, a: Row, raw: Row, amounts: number[]) {
+  const results = (Array.isArray(raw["results"]) ? raw["results"] : []) as Row[];
+  for (const r of results) {
+    const loser = r["burned_user_id"] ? String(r["burned_user_id"]) : null;
+    if (r["ok"] && loser && loser !== user["id"]) {
+      await notify({
+        user_id: loser,
+        title: "Your number was cancelled",
+        body: `Someone else picked $${Number(r["amount"] || 0).toFixed(2)} in "${a["title"]}", so that number is cancelled for both of you. Pick another number while the round is open.`,
+        type: "warning",
+        auction_id: a["id"],
+      });
+    }
+  }
+  if (!raw["ok"]) {
+    const first = results[0] || {};
+    return fail(participationError(first) || String(raw["error"] || first["error"] || "bid_failed"));
+  }
+  const last = (raw["last"] || {}) as Row;
+  return ok({
+    ok: true,
+    batch: true,
+    accepted: Number(raw["accepted"] || 0),
+    requested: amounts.length,
+    // Why the rest stopped, when not all were recorded.
+    stopped: raw["error"] || null,
+    results: results.map((r) => ({
+      amount: Number(r["amount"] ?? r["requested"] ?? 0),
+      ok: !!r["ok"],
+      burned: !!r["burned"],
+      fee: Number(r["fee"] || 0),
+      error: r["ok"] ? null : String(r["error"] || "bid_failed"),
+    })),
+    fee: results.reduce((sum, r) => sum + (r["ok"] ? Number(r["fee"] || 0) : 0), 0),
+    burned: results.some((r) => r["ok"] && r["burned"]),
+    used: Number(last["used"] || 0),
+    quota: Number(last["quota"] || 0),
+  });
+}
+
 async function placeBid(user: Row, body: Payload) {
   if (user["paused"]) return fail("account_suspended", 403);
   const auctionId = body["auction_id"];
-  const amount = Number(body["amount"]);
+  // One number ("amount") or several ("amounts"); how many one request may
+  // carry is the auction's max_submissions_per_request, checked in Postgres.
+  const rawAmounts = Array.isArray(body["amounts"]) ? (body["amounts"] as unknown[]) : [body["amount"]];
+  const amounts = rawAmounts.map((v) => Number(v));
+  const amount = amounts[0];
   // Client-supplied idempotency key: a retried or double-tapped submit with the
   // same key is recorded once and returns the original outcome.
   const requestId = body["client_request_id"] ? String(body["client_request_id"]).slice(0, 64) : null;
-  if (!auctionId || !amount) return fail("Invalid request");
+  if (!auctionId || !amounts.length || amounts.length > 50 || amounts.some((n) => !Number.isFinite(n) || n <= 0)) {
+    return fail("Invalid request");
+  }
   if (isDenied(user, "place_bids")) return fail("permission_denied", 403);
   if (user["role"] !== "admin" && !user["is_verified"] && !isAllowed(user, "place_bids")) {
     return fail("verification_pending", 403);
@@ -813,14 +883,20 @@ async function placeBid(user: Row, body: Payload) {
 
   // Sealed "closest to the price" mode: numbers are unique, duplicates burn.
   if (isClosest(a)) {
-    const { data, error } = await admin.rpc("place_closest_bid", {
+    // Participation limits (per auction, per day, per request, cooldown) are
+    // checked first, under the same locks, before any number or fee is taken.
+    const { data, error } = await admin.rpc("place_closest_bids", {
       _auction_id: auctionId,
       _user_id: user["id"],
-      _amount: amount,
+      _amounts: amounts,
       _client_request_id: requestId,
     });
     if (error) return fail(error.message || "bid_failed");
-    const res = (data || {}) as Row;
+    const raw = (data || {}) as Row;
+    const limitError = participationError(raw);
+    if (limitError) return fail(limitError);
+    if (raw["batch"]) return closestBatchResult(user, a, raw, amounts);
+    const res = raw;
     if (!res["ok"]) {
       if (res["error"] === "rate_limited") {
         return fail(`rate_limited:${res["limit"] || 0}:${res["window_minutes"] || 0}:${res["retry_after"] || 0}`);
@@ -858,7 +934,8 @@ async function placeBid(user: Row, body: Payload) {
   // balance and the minimum next bid, then writes the bid + price together.
   // This is what keeps simultaneous bids from both "winning" or from moving
   // the price backwards.
-  const { data: ascData, error: ascError } = await admin.rpc("place_ascending_bid", {
+  if (amounts.length > 1) return fail("too_many_per_request:1");
+  const { data: ascData, error: ascError } = await admin.rpc("place_ascending_bid_limited", {
     _auction_id: auctionId,
     _user_id: user["id"],
     _amount: amount,
@@ -866,6 +943,8 @@ async function placeBid(user: Row, body: Payload) {
   });
   if (ascError) return fail(ascError.message || "bid_failed");
   const asc = (ascData || {}) as Row;
+  const ascLimit = participationError(asc);
+  if (ascLimit) return fail(ascLimit);
   if (!asc["ok"]) {
     if (asc["error"] === "rate_limited") {
       return fail(`rate_limited:${asc["limit"] || 0}:${asc["window_minutes"] || 0}:${asc["retry_after"] || 0}`);
@@ -937,6 +1016,11 @@ async function auctionBidState(user: Row, body: Payload) {
     _auction_id: auctionId,
     _user_id: user["id"],
   });
+  // Fair participation limits for this player (per auction, per day, cooldown).
+  const { data: participation } = await admin.rpc("participation_status", {
+    _auction_id: auctionId,
+    _user_id: user["id"],
+  });
   // Size of the number pool: every whole currency unit holds exactly 100 numbers
   // (cent granularity), independent of bid_increment. The clock shortens as the
   // free pool empties, so the UI shows how much of it is left.
@@ -986,6 +1070,7 @@ async function auctionBidState(user: Row, body: Payload) {
     all,
     revealed: ended,
     rate: (rate || {}) as Row,
+    participation: (participation || null) as Row | null,
     round,
     ended,
     credits: Number((creditRow as Row | null)?.["credits"] || 0),

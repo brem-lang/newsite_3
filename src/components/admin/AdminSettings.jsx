@@ -39,9 +39,11 @@ export default function AdminSettings() {
   const [form, setForm] = useState({
     site_name: "", tagline: "", timezone: "Asia/Jerusalem",
     contact_email: "", support_whatsapp: "", maintenance_mode: false, maintenance_message: "",
-    active_currency: "USD"
+    active_currency: "USD", daily_submission_limit: 0
   });
   const [saving, setSaving] = useState(false);
+  // The daily participation limit is super-admin only (the database refuses others).
+  const isSuper = !!(caps?.is_super || user?.is_super);
 
   // Seed the form from the saved row whenever it (re)loads.
   useEffect(() => {
@@ -53,7 +55,8 @@ export default function AdminSettings() {
         support_whatsapp: r.support_whatsapp || "",
         maintenance_mode: !!r.maintenance_mode,
         maintenance_message: r.maintenance_message || "",
-        active_currency: "USD"
+        active_currency: "USD",
+        daily_submission_limit: Number(r.daily_submission_limit ?? 0)
       });
   }, [row]);
 
@@ -62,10 +65,14 @@ export default function AdminSettings() {
   const save = async () => {
     setSaving(true);
     try {
+      const { daily_submission_limit, ...rest } = form;
+      const values = isSuper
+        ? { ...rest, daily_submission_limit: Math.max(0, Math.floor(Number(daily_submission_limit) || 0)) }
+        : rest;
       if (row) {
-        await base44.entities.SiteSettings.update(row.id, form);
+        await base44.entities.SiteSettings.update(row.id, values);
       } else {
-        const created = await base44.entities.SiteSettings.create({ key: "global", ...form });
+        const created = await base44.entities.SiteSettings.create({ key: "global", ...values });
         setRow(created || null);
       }
       qc.invalidateQueries({ queryKey: rowKey });
@@ -191,6 +198,18 @@ export default function AdminSettings() {
               </SelectField>
             </div>
           </div>
+        </div>
+      </Card>
+
+      <Card icon={ShieldCheck} title={t.admin.settings.participationTitle || "Fair participation"} subtitle={t.admin.settings.participationSubtitle || "Limits how many numbers one player can submit per day, across all auctions."}>
+        <div className="space-y-1.5">
+          <Label>{t.admin.settings.dailySubmissionLimit || "Max submissions per user per day (0 = no limit)"}</Label>
+          <Input type="number" min="0" step="1" disabled={!isSuper} value={form.daily_submission_limit} onChange={(e) => set("daily_submission_limit", e.target.value)} className="h-11 border-accent/20 bg-background focus-visible:ring-accent/30 sm:max-w-xs" />
+          <p className="text-xs text-muted-foreground">
+            {isSuper
+              ? (t.admin.settings.dailySubmissionHint || "Counts every submission, free or paid, including duplicated and cancelled numbers. Resets at midnight in the site timezone. Per-auction limits are set on each auction.")
+              : (t.admin.settings.participationSuperOnly || "Only a super admin can change this limit.")}
+          </p>
         </div>
       </Card>
 

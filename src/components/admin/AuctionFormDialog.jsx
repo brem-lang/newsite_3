@@ -17,6 +17,7 @@ import SelectField from "@/components/ui/select-field";
 import { allowedStatuses, actionFor, runLifecycle, LOCKED_WHILE_LIVE, endedMessage } from "@/lib/auctionLifecycle";
 import AuctionHistory from "@/components/admin/AuctionHistory";
 import { useAuctionTaxonomy } from "@/lib/queries/config";
+import { useAdminCapabilities } from "@/lib/queries/admin";
 import { DateTimePicker, toLocalInput, fromLocalInput } from "@/components/ui/date-time-picker";
 
 /** Audit diff: numbers and timestamps compare by value, not by string form. */
@@ -57,9 +58,13 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     bid_increment: 1, duration_hours: 1, status: "open",
     scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0,
     bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440,
-    cost_price: 0, other_cost: 0
+    cost_price: 0, other_cost: 0,
+    max_submissions_per_user: 0, max_submissions_per_request: 1, submission_cooldown_seconds: 0
   });
   const [saving, setSaving] = useState(false);
+  // Participation limits are super-admin only (the database refuses others).
+  const { data: caps = null } = useAdminCapabilities();
+  const isSuper = !!caps?.is_super;
   const { categories, brands } = useAuctionTaxonomy();
   // Numbers each participant gets = what they paid to join divided by the bid
   // step, so a $20 join with a $0.10 step buys 200 numbers.
@@ -108,7 +113,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         hold_retry_minutes: auction.hold_retry_minutes ?? 1440,
         pool_warn_pct: auction.pool_warn_pct ?? 20,
         cost_price: auction.cost_price ?? 0,
-        other_cost: auction.other_cost ?? 0
+        other_cost: auction.other_cost ?? 0,
+        max_submissions_per_user: auction.max_submissions_per_user ?? 0,
+        max_submissions_per_request: auction.max_submissions_per_request ?? 1,
+        submission_cooldown_seconds: auction.submission_cooldown_seconds ?? 0
       });
       const autoQ = Math.max(1, Math.round((auction.entry_fee ?? 0) / (auction.bid_increment || 1)));
       setUnlimitedQuota(Number(auction.bids_per_participant ?? 0) === 0);
@@ -116,7 +124,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     } else {
       setAutoQuota(true);
       setUnlimitedQuota(false);
-      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0 });
+      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0, max_submissions_per_user: 0, max_submissions_per_request: 1, submission_cooldown_seconds: 0 });
     }
   }, [auction, open]);
 
@@ -194,7 +202,12 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         hold_retry_minutes: Math.max(0, Number(form.hold_retry_minutes) || 0),
         pool_warn_pct: Math.min(100, Math.max(0, Number(form.pool_warn_pct) || 0)),
         cost_price: Math.max(0, Number(form.cost_price) || 0),
-        other_cost: Math.max(0, Number(form.other_cost) || 0)
+        other_cost: Math.max(0, Number(form.other_cost) || 0),
+        ...(isSuper ? {
+          max_submissions_per_user: Math.max(0, Math.floor(Number(form.max_submissions_per_user) || 0)),
+          max_submissions_per_request: Math.min(50, Math.max(1, Math.floor(Number(form.max_submissions_per_request) || 1))),
+          submission_cooldown_seconds: Math.min(86400, Math.max(0, Math.floor(Number(form.submission_cooldown_seconds) || 0))),
+        } : {})
       };
       // Status, timer, round and price are the server's. A live auction only
       // takes its unlocked fields (the database refuses the rest anyway).
@@ -473,6 +486,28 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
             </Field>
             </Section>
   
+            <Section title={t.admin.fields.sectionParticipation || "Fair participation limits"}>
+              <p className="text-xs text-muted-foreground">
+                {t.admin.fields.participationHint || "Every submission counts, free or paid, including duplicated and cancelled numbers. Adding wallet funds never raises these limits. The daily limit across all auctions is set in Settings."}
+              </p>
+              {!isSuper && (
+                <p className="rounded-md bg-info/10 px-2 py-1.5 text-[11px] text-info">
+                  {t.admin.fields.participationSuperOnly || "Only a super admin can change these limits."}
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field label={t.admin.fields.maxSubmissionsPerUser || "Max submissions per user (0 = no limit)"}>
+                  <Input type="number" min="0" step="1" disabled={!isSuper} value={form.max_submissions_per_user} onChange={(e) => set("max_submissions_per_user", e.target.value)} />
+                </Field>
+                <Field label={t.admin.fields.maxSubmissionsPerRequest || "Max numbers per request"}>
+                  <Input type="number" min="1" max="50" step="1" disabled={!isSuper} value={form.max_submissions_per_request} onChange={(e) => set("max_submissions_per_request", e.target.value)} />
+                </Field>
+                <Field label={t.admin.fields.submissionCooldown || "Cooldown between submissions (seconds, 0 = off)"}>
+                  <Input type="number" min="0" step="1" disabled={!isSuper} value={form.submission_cooldown_seconds} onChange={(e) => set("submission_cooldown_seconds", e.target.value)} />
+                </Field>
+              </div>
+            </Section>
+
             <Section title={t.admin.fields.sectionPace || "Bidding pace"}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label={t.admin.fields.bidRateLimit || "Bids allowed per time window (0 = unlimited)"}>
