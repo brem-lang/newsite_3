@@ -6,9 +6,13 @@ import { base44 } from "@/api/base44Client";
  */
 export async function logAdminAction(action, { targetType, targetId, details, actor } = {}) {
   try {
+    // In /admin the actor is the staff session, never a customer who happens
+    // to be signed in on the same browser. The database also stamps the
+    // actor from the session (stamp_activity_actor), so this is only a hint.
     let who = actor;
     if (!who) {
-      try { who = await base44.auth.me(); } catch { who = null; }
+      const inAdmin = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+      try { who = inAdmin ? await base44.adminAuth.me() : await base44.auth.me(); } catch { who = null; }
     }
     await base44.entities.ActivityLog.create({
       action,

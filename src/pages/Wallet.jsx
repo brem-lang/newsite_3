@@ -104,7 +104,7 @@ export default function Wallet() {
   );
   const { data: feeAuctions = EMPTY } = useQuery({
     queryKey: ["walletFeeAuctions", feeAuctionIds],
-    queryFn: () => base44.entities.Auction.filterFields("id,status", { id: feeAuctionIds }),
+    queryFn: () => base44.entities.Auction.filterFields("id,status,round,winner_id", { id: feeAuctionIds }),
     enabled: feeAuctionIds.length > 0,
     staleTime: 30_000,
   });
@@ -116,6 +116,9 @@ export default function Wallet() {
     const a = feeAuctions.find((x) => x.id === txn.auction_id);
     if (!a || a.status === "live") return false;
     const round = txn.auction_round ?? 1;
+    // A round with a winner keeps its entry fees (the server refuses too,
+    // including for earlier rounds of a relaunched auction).
+    if (a.winner_id && ["ended", "archived"].includes(a.status) && Number(a.round ?? 1) === Number(round)) return false;
     return !(transactions || []).some(
       (x) => x.type === "refund" && x.status === "confirmed" && x.auction_id === txn.auction_id && (x.auction_round ?? 1) === round
     );

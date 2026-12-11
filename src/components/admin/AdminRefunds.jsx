@@ -75,6 +75,7 @@ export default function AdminRefunds() {
         toast.error(
           code === "auction_live" ? "The auction is still live. Approve this after it ends, or reject it."
             : code === "already_refunded" ? "This charge was already refunded (possibly by the automatic no-winner refund). Reject the request."
+            : code === "auction_has_winner" ? "This round had a winner, so its entry and number fees aren't refundable. Reject the request, or use a manual wallet adjustment if you want to make an exception."
             : code
         );
         load();

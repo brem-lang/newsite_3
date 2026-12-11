@@ -4,11 +4,11 @@ const translations = {
   en: {
     dir: "ltr",
     brand: "BidKita",
-    tagline: "Ascending auctions with a fixed entry. Top up, join, and outbid.",
+    tagline: "Open Numbers auctions: the lowest unique number wins. Top up, join, and pick smart.",
     nav: { auctions: "Auctions", wallet: "Wallet", balance: "Balance", admin: "Admin", account: "Account", home: "Home", explore: "Explore", bidboard: "My Bids", profile: "Profile" },
     home: {
-      heroTitle: "Bid up, win smart.",
-      heroSubtitle: "Every auction has a flat $10 entry and a fixed number of seats. Fill the seats, the clock starts, and the highest bid takes it home.",
+      heroTitle: "Pick low, stay unique, win.",
+      heroSubtitle: "Join an auction, submit your numbers before the timer ends, and the lowest number nobody else picked wins the item at that price.",
       browse: "Browse auctions",
       sectionTitle: "Live & upcoming auctions",
       signInToSeeAll: "Sign in to see all auctions",
@@ -148,7 +148,7 @@ const translations = {
       joining: "Joining...",
       bidding: "Placing bid...",
       winner: "Winner",
-      wonBy: "Won by highest bidder",
+      wonBy: "Winner announced",
       wonByName: "Won by {name}",
       waitingParticipants: "{count} seat(s) still open — the auction can't close until every seat is taken",
       waitingReady: "All seats taken — the auction closes when the timer ends",
@@ -215,7 +215,7 @@ const translations = {
       chatClosed: "Chat is closed for this auction.",
       chatJoinToRead: "Join this auction to see the chat and talk to other bidders.",
       winTitle: "You won! 🎉",
-      winSub: "You placed the highest bid on this auction.",
+      winSub: "Your winning entry took this auction.",
       prize: "Your prize",
       gallery: "Item",
       scheduledBadge: "Scheduled",
@@ -402,7 +402,7 @@ const translations = {
     },
     hub: {
       title: "Auctions",
-      subtitle: "Browse live and upcoming auctions. Reserve a seat and outbid the rest.",
+      subtitle: "Browse live and upcoming auctions. Join, pick your numbers, and aim for the lowest unique one.",
       greeting: "Hey",
       balance: "Wallet balance",
       activeBids: "Active bids",
@@ -606,6 +606,7 @@ const translations = {
       notRefundable: "This transaction isn't refundable.",
       auctionLive: "Entry and number fees can't be refunded while the auction is live. You can request it after the auction ends.",
       alreadyRefunded: "This charge has already been refunded to your wallet.",
+      auctionHasWinner: "Entry and number fees aren't refundable once the auction has a winner.",
       section: "Refund requests", empty: "No refund requests.",
       status: { pending: "Pending", approved: "Approved", rejected: "Rejected" }
     },
@@ -637,7 +638,7 @@ const translations = {
       nav: { auctions: "Auctions", howItWorks: "How it works", about: "About", contact: "Contact" },
       hero: {
         browse: "Browse auctions",
-        entryNote: "Flat $10 entry · limited seats · highest bid wins",
+        entryNote: "Free numbers with every entry · lowest unique number wins",
         featured: "Featured auction",
         bidNow: "View & bid",
         notLive: "Open for entry",
@@ -652,18 +653,18 @@ const translations = {
         title: "How it works",
         subtitle: "Three simple steps to win your next item.",
         step1Title: "Top up your wallet",
-        step1: "Add credits to your balance — every auction has a flat entry fee.",
-        step2Title: "Reserve a seat",
-        step2: "Each auction has a fixed number of seats. Once all are filled, the live countdown begins.",
-        step3Title: "Bid and win",
-        step3: "Place ascending bids until the timer ends. The highest bid takes the item home."
+        step1: "Add credits to your balance to pay entry fees and any extra numbers.",
+        step2Title: "Join an auction",
+        step2: "Pay the entry fee to get your free numbers. Each auction shows its entry fee, free numbers and start time.",
+        step3Title: "Pick your numbers",
+        step3: "Submit numbers before the timer ends. A number picked by two players is cancelled for both. The lowest unique number wins the item at that price."
       },
       about: {
         title: "About BidKita",
-        text: "BidKita is a competitive ascending-auction platform. We keep things fair and transparent: a flat entry fee, a limited number of seats per auction, and a live countdown. You always see the required minimum bid, so you can bid with confidence and win smart.",
-        bullets: ["Fixed entry fee, no hidden costs", "Limited seats for fair competition", "Live countdown and real-time leaderboard", "Top up your wallet and start bidding in minutes"],
+        text: "BidKita runs Open Numbers auctions: every player submits numbers, and the lowest number that no one else picked wins. We keep things fair and transparent: a clear entry fee, free numbers with every entry, limits per player and a live countdown. If an auction is cancelled or ends with no winner, every fee is refunded to your wallet.",
+        bullets: ["Clear entry fee with free numbers included", "The lowest unique number wins", "Duplicate numbers are cancelled, so there are no ties", "Full refund to your wallet if there is no winner"],
         cardTitle: "Why BidKita",
-        cardText: "Every auction is sealed by a countdown and a fixed seat count. Once the seats are full, the clock starts and the highest bid wins — simple, transparent, and competitive."
+        cardText: "Pick a number nobody else picks and keep it the lowest one standing. When the countdown ends, that number wins the item at its own price. Simple, transparent and fair."
       },
       contact: {
         title: "Contact us",
@@ -681,7 +682,7 @@ const translations = {
         whatsappValue: "@BidKita111"
       },
       footer: {
-        about: "Ascending auctions with a fixed entry fee and limited seats. Top up, join, and outbid the competition.",
+        about: "Open Numbers auctions: submit your numbers, and the lowest unique number wins. Top up, join, and pick smart.",
         explore: "Explore",
         accountTitle: "Account",
         legal: "Legal",
@@ -691,7 +692,7 @@ const translations = {
         rights: "All rights reserved.",
         madeWith: "Built for fair, competitive bidding.",
         privacyText: "We respect your privacy. We collect only the information needed to run auctions and process wallet transactions, such as your name, email and transaction history. We never sell your data, and we only use it to operate the platform and provide support. You may request deletion of your account and associated data at any time by contacting support.",
-        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live, unless the auction is cancelled or ends with no winner: then the entry fee and all number fees for that round are refunded to your wallet. Bids are binding; the highest valid bid at the end of the countdown wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
+        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live, unless the auction is cancelled or ends with no winner: then the entry fee and all number fees for that round are refunded to your wallet. Numbers and bids are binding. In Open Numbers auctions the lowest unique valid number at the end of the countdown wins; in highest-bid auctions the highest valid bid wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
       }
     },
     admin: {

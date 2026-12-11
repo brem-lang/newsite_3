@@ -27,6 +27,7 @@ export default function RefundRequestDialog({ transaction, open, onOpenChange, o
           code === "already_requested" ? t.refund.alreadyRequested
             : code === "auction_live" ? (t.refund.auctionLive || t.refund.notRefundable)
             : code === "already_refunded" ? (t.refund.alreadyRefunded || t.refund.notRefundable)
+            : code === "auction_has_winner" ? (t.refund.auctionHasWinner || "Entry and number fees aren't refundable once the auction has a winner.")
             : t.refund.notRefundable
         );
         return;

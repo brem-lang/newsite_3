@@ -29,7 +29,7 @@ export const legalContent = {
             "Each auction shows a fixed entry fee and the number of seats available before you join.",
             "The entry fee is taken from your wallet balance the moment you reserve a seat.",
             "Joining gives you a seat and a number of bids for that auction. It does not guarantee that you will win.",
-            "An auction starts its countdown once the required number of seats is filled.",
+            "An auction starts at its scheduled start time and runs until its end time.",
           ],
         },
         {
@@ -40,7 +40,7 @@ export const legalContent = {
             "In Open Numbers auctions each participant submits numbers from $0.01 up to one cent below the selling price, in whole cents. When the auction closes, the lowest unique valid number wins, and the winner buys the item for the amount of that number.",
             "If two or more participants submit the same number, that number is cancelled for all of them, can never win, and still counts toward each participant's number limit.",
             "Participants submit independently and never have to wait for other participants. Only participants who have submitted at least one valid number count as active.",
-            "In ascending auctions the highest valid bid when the timer ends wins.",
+            "In highest-bid auctions, where offered, the highest valid bid when the timer ends wins.",
             "Each Open Numbers auction includes a number of free numbers with the entry fee. After using all of them, you may submit extra numbers, up to the limit shown on the auction, at the price shown. Each extra number is charged from your wallet when you submit it.",
             "We may extend a countdown slightly when bids arrive in the final seconds, so that no one wins purely on timing.",
           ],
