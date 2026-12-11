@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
 import { CURRENCY_SYMBOL } from "@/lib/currency";
-import ImagePicker from "@/components/admin/ImagePicker";
+import ImagePicker, { isAllowedImageUrl } from "@/components/admin/ImagePicker";
 import { useDiscardGuard, useConfirm } from "@/components/admin/ConfirmDialog";
 import { logAdminAction } from "@/lib/adminAudit";
 import SelectField from "@/components/ui/select-field";
@@ -155,6 +155,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
 
   const handleSave = async () => {
     if (!form.title.trim()) { toast.error(t.admin.fields.title); return; }
+    if (!isAllowedImageUrl(form.image_url)) { toast.error("Only JPG, PNG, WebP or AVIF images are allowed"); return; }
     if (form.mode === "closest" && !(Number(form.target_price) > 0)) {
       toast.error(t.admin.fields.targetPrice || "Selling price (target)");
       return;

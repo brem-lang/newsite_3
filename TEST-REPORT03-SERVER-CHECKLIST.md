@@ -10,7 +10,7 @@ Use this on the **live server**. Each test says what to do, what should happen, 
 |---|---|---|---|
 | 1 | Log actor, site text, no refund when there's a winner | Done, **not deployed** | Yes, after deploying (section 0) |
 | 2 | Test data and business figures | **Partly needs code** | Clean-up: yes. Items marked 🔧: not yet |
-| 3 | Price format, GIF, login returnTo | **Needs code** | Only the returnTo reproduction (3.1) |
+| 3 | Price format, image types, login returnTo | Image types ready; price format needs code | 3.1 and 3.3 |
 | 4 | Developer checks (concurrency, auto close, sessions, RLS…) | Nothing to build | Yes |
 
 🔧 = needs a code change that hasn't been written yet. Skip those steps until it ships.
@@ -139,12 +139,15 @@ The report said: logging in from `/login?returnTo=/wallet` opened `/auctions`. T
 Once shipped, every price is "$6,750.00": dollar sign, thousands separator, 2 decimals, no "USD" before or after.
 - [ ] Check: home cards, /auctions, auction page (price, entry fee, extra number price, Submit button), wallet history, receipts, winner payment page, admin auctions list, Analytics, Live monitor, Refunds, Winner payments.
 
-### 3.3 🔧 GIF upload (#8)
+### 3.3 Image types (#8): JPG, PNG, WebP or AVIF only
 
-Once shipped:
-- [ ] Admin → auction → image → upload a `.gif`: accepted, and the hint mentions GIF.
-- [ ] An animated GIF stays animated on the auction page.
-- [ ] A fake file (a `.txt` renamed to `.gif`) is refused. A file over 10 MB is refused.
+Owner decision (2026-12-11): GIF is **not** accepted. Migration `20261215010000_auction_image_types` limits the `auction-images` bucket to these four types.
+
+- [ ] Check the bucket: `select allowed_mime_types from storage.buckets where id = 'auction-images';` → `{image/jpeg,image/png,image/webp,image/avif}`.
+- [ ] Admin → auction → image → upload a JPG, a PNG, a WebP and an AVIF: each is accepted. The hint says "JPG, PNG, WebP or AVIF".
+- [ ] Upload a `.gif`: the file picker doesn't offer it; drag-and-drop shows "Only JPG, PNG, WebP or AVIF images are allowed".
+- [ ] Paste an image URL ending in `.gif`: a red message appears under the field, and Save is refused with the same message.
+- [ ] A file over 10 MB is refused.
 
 ---
 
@@ -242,10 +245,26 @@ Owner decision (QA-FAIL-RESULTS-PLAN.md): `GOTRUE_JWT_EXP=3600`, `GOTRUE_SESSION
 - [ ] The values match. If they're missing, add them to the auth service env and restart it (see WALLET-AND-SESSION-PLAN.md).
 - [ ] Staff idle logout in /admin works as configured (leave /admin idle and check that it signs you out).
 
-### 4.8 Login rate limit (TC-SEC-02)
+### 4.8 Login protection (TC-SEC-02)
 
-- [ ] Try 15 wrong passwords in a row for one test account (from the login page, or curl against `/auth/v1/token?grant_type=password`). Expected: at some point HTTP **429** / "too many requests".
-- If it never blocks: add a Cloudflare rate-limiting rule on `/auth/v1/token` (for example, 10 requests per minute per IP), or set GoTrue's rate limits, then re-test.
+Failed on 2026-12-11: no limit at all. Fix: lock an account for 15 minutes after 5 wrong passwords in 15 minutes (migration `20261215000000_login_lockout`).
+
+Server setup, once:
+1. Check the auth image is recent enough for the hook: `docker inspect mazady-supabase-auth --format '{{.Config.Image}}'`.
+2. Add to the auth container's env, then restart it:
+   ```
+   GOTRUE_HOOK_PASSWORD_VERIFICATION_ATTEMPT_ENABLED=true
+   GOTRUE_HOOK_PASSWORD_VERIFICATION_ATTEMPT_URI=pg-functions://postgres/public/hook_password_verification_attempt
+   ```
+3. Optional, IP limit as a second layer: `GOTRUE_RATE_LIMIT_HEADER=CF-Connecting-IP` (only if the origin accepts traffic from Cloudflare alone).
+
+Tests, with one test account:
+- [ ] Wrong passwords 1–5: "Invalid login credentials".
+- [ ] 6th attempt, wrong **or right** password: "Too many attempts. Try again in 15 minutes or reset your password." Same on the login page.
+- [ ] `select * from public.login_lockouts;` shows the account with `failed_count = 5` and `locked_until` about 15 min ahead.
+- [ ] Reset the password from the email link → sign in with the new password works straight away (the lock is cleared).
+- [ ] A correct sign-in before reaching 5 wrong passwords resets the counter (the row disappears).
+- [ ] Clean-up: `delete from public.login_lockouts where user_id = '<id>';` unlocks by hand.
 
 ### 4.9 Database permissions (TC-SEC-01, read-only)
 
@@ -296,6 +315,6 @@ group by user_id having sum(amount) < 0;
 | 4.5 | Archiving | | |
 | 4.6 | Password reset | | |
 | 4.7 | Session expiry | | |
-| 4.8 | Login rate limit | | |
+| 4.8 | Login protection (account lockout) | | |
 | 4.9 | Database permissions | | |
 | 4.10 | No negative balance | | |

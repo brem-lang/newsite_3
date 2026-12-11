@@ -12,6 +12,13 @@ const BUCKET = "auction-images";
 const publicUrl = (path) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 const PAGE_SIZE = 12;
 const MAX_FILES = 500;
+// Auction images: JPG, PNG, WebP or AVIF only (the storage bucket enforces the same list).
+const ALLOWED_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+const ACCEPT = Object.keys(ALLOWED_TYPES).join(",") + ",.jpg,.jpeg,.png,.webp,.avif";
+const TYPE_ERROR = "Only JPG, PNG, WebP or AVIF images are allowed";
+// A pasted URL whose file name ends in another image type (gif, svg, bmp...).
+const BLOCKED_URL_EXT = /\.(gif|svg|svgz|bmp|tiff?|ico|heic|heif)(?:$|[?#])/i;
+export const isAllowedImageUrl = (url) => !url || !BLOCKED_URL_EXT.test(String(url).trim());
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -81,10 +88,10 @@ export default function ImagePicker({ value, onChange, label = "Image", layout =
 
   const handleUpload = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) { toast.error("Please choose an image file"); return; }
+    const ext = ALLOWED_TYPES[file.type];
+    if (!ext) { toast.error(TYPE_ERROR); return; }
     setUploading(true);
     try {
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
       const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
         cacheControl: "31536000",
@@ -163,9 +170,11 @@ export default function ImagePicker({ value, onChange, label = "Image", layout =
           </div>
         )}
         <div className="flex-1 min-w-0 space-y-2">
-          <Input value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={panel ? "Or paste an image URL" : "https://... or upload"} />
+          <Input value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={panel ? "Or paste an image URL" : "https://... or upload"}
+            aria-invalid={!isAllowedImageUrl(value) || undefined} />
+          {!isAllowedImageUrl(value) && <p className="text-xs text-destructive">{TYPE_ERROR}</p>}
           <div className="flex flex-wrap gap-2">
-            <input ref={fileRef} type="file" accept="image/*" className="hidden"
+            <input ref={fileRef} type="file" accept={ACCEPT} className="hidden"
               onChange={(e) => handleUpload(e.target.files?.[0])} />
             {!panel && (
               <Button type="button" variant="outline" size="sm" disabled={uploading}
