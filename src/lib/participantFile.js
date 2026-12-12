@@ -31,7 +31,8 @@ export function moneySummary(transactions = []) {
     byType[type].total = r2(byType[type].total + amount);
 
     if (!isSettled(tx)) {
-      pending = r2(pending + amount);
+      // Only awaiting top-ups count as pending; failed (rejected) ones are void.
+      if (tx.status === "pending") pending = r2(pending + amount);
       continue;
     }
     balance = r2(balance + amount);
