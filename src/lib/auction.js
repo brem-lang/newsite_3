@@ -370,3 +370,30 @@ export const STATUS_TONE_CLS = {
   ended: "bg-muted text-muted-foreground border-border",
   cancelled: "bg-destructive/15 text-destructive border-destructive/30",
 };
+
+/** Ended, archived or voided (cancelled / no winner): nothing more happens in this round. */
+export function isFinished(auction) {
+  return effectiveStatus(auction) === "ended" || !!voidKind(auction);
+}
+
+/**
+ * A member's result in one round of an auction: "won" | "lost" | "noWinner" |
+ * "ongoing". A round before the auction's current one (it was relaunched)
+ * is over, whatever the auction's status now: its result comes from its
+ * auction_rounds row (`roundRecord`); a missing row reads as no winner.
+ */
+export function roundOutcome(auction, round, roundRecord, userId) {
+  const current = Number(auction?.round || 1);
+  if (Number(round || 1) < current) {
+    if (roundRecord?.outcome === "won" && roundRecord.winner_id) {
+      return roundRecord.winner_id === userId ? "won" : "lost";
+    }
+    return "noWinner";
+  }
+  if (voidKind(auction)) return "noWinner";
+  if (effectiveStatus(auction) === "ended") {
+    if (auction.winner_id) return auction.winner_id === userId ? "won" : "lost";
+    return "noWinner";
+  }
+  return "ongoing";
+}

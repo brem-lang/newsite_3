@@ -5,7 +5,7 @@ import { useWallet } from "@/lib/useWallet";
 import { useAuctionList, useBidSummary, useSyncAuctions, useRefreshAuctionLists } from "@/lib/queries/auctions";
 import { Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { effectiveStatus, myBidsByAuction } from "@/lib/auction";
+import { effectiveStatus, myBidsByAuction, isFinished } from "@/lib/auction";
 import DashboardStrip from "@/components/auctions/DashboardStrip";
 import AuctionFilters from "@/components/auctions/AuctionFilters";
 import AuctionCard from "@/components/AuctionCard";
@@ -82,9 +82,10 @@ export default function Auctions() {
     const mineIds = new Set(Object.keys(bidsByAuction.mine));
     auctions.forEach((a) => {
       const st = effectiveStatus(a);
-      if (mineIds.has(a.id) && st !== "ended") activeBids++;
+      const done = st === "ended" || isFinished(a);
+      if (mineIds.has(a.id) && !done) activeBids++;
       if (a.winner_id === user?.id) wins++;
-      if ((a.subscriber_ids || []).includes(user?.id) && st !== "ended") joined++;
+      if ((a.subscriber_ids || []).includes(user?.id) && !done) joined++;
     });
     return { activeBids, wins, joined };
   }, [auctions, bidsByAuction, user?.id]);
@@ -125,10 +126,10 @@ export default function Auctions() {
   const filtered = useMemo(() => {
     let list = scoped;
     // "All" shows live and upcoming rounds.
-    if (tab === "all") list = list.filter((a) => effectiveStatus(a) !== "ended");
+    if (tab === "all") list = list.filter((a) => !isFinished(a));
     else if (tab === "live") list = list.filter((a) => effectiveStatus(a) === "live");
     else if (tab === "open") list = list.filter((a) => effectiveStatus(a) === "open");
-    else if (tab === "ended") list = list.filter((a) => effectiveStatus(a) === "ended");
+    else if (tab === "ended") list = list.filter(isFinished);
     else if (tab === "mine") list = list.filter(isMineAuction);
 
     if (q.trim()) {

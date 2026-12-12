@@ -338,6 +338,8 @@ const translations = {
       myBids: "Your bids",
       highest: "Your highest bid",
       currentPrice: "Current price",
+      finalPrice: "Final price",
+      roundLabel: "Round {n}",
       viewAuction: "View auction",
       empty: "You haven't placed any bids yet.",
       status: { ongoing: "Ongoing", won: "Won", lost: "Lost", noWinner: "No winner" },

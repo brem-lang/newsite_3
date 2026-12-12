@@ -10,7 +10,7 @@ import {
 import { Timer, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useWallet } from "@/lib/useWallet";
-import { effectiveStatus, timeRemaining, myBidsByAuction } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, myBidsByAuction, isFinished } from "@/lib/auction";
 import PullToRefresh from "@/components/PullToRefresh";
 import WalletCard from "@/components/home/dashboard/WalletCard";
 import MyBidsList from "@/components/home/dashboard/MyBidsList";
@@ -74,7 +74,7 @@ export default function Dashboard() {
 
   const mine = useMemo(() => {
     return auctions
-      .filter((a) => effectiveStatus(a) !== "ended")
+      .filter((a) => !isFinished(a))
       .filter((a) => myBidByAuction[a.id] != null || (a.subscriber_ids || []).includes(user?.id))
       .slice(0, 12)
       .map((a) => ({ auction: a, myBid: myBidByAuction[a.id] ?? null }));
@@ -94,7 +94,7 @@ export default function Dashboard() {
   const joined = useMemo(
     () =>
       auctions.filter(
-        (a) => effectiveStatus(a) !== "ended" && (a.subscriber_ids || []).includes(user?.id),
+        (a) => !isFinished(a) && (a.subscriber_ids || []).includes(user?.id),
       ).length,
     [auctions, user?.id],
   );

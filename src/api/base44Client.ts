@@ -27,6 +27,7 @@ const TABLES: Record<string, string> = {
   AuctionFinanceOverride: "auction_finance_overrides",
   AuctionFinanceChange: "auction_finance_changes",
   AuctionMessage: "auction_messages",
+  AuctionRound: "auction_rounds",
   Bid: "bids",
   BidCredit: "bid_credits",
   BidEvent: "bid_events",
