@@ -239,7 +239,7 @@ export default function MobileAuctionDetail({
   const bump = (d) => setBidAmount(Number((((bidAmount || nextBid) + d)).toFixed(2)));
 
   const showBidToggle = subscribed && (live || status === "open");
-  // Open Numbers: once every free and extra number is used there is nothing to bid.
+  // Closest to Price: once every free and extra number is used there is nothing to bid.
   const numbersUsedUp = sealed && !!bidState && openNumbersQuota(auction, bidState).reached;
   const showBoardToggle = showBidToggle;
 
@@ -336,10 +336,15 @@ export default function MobileAuctionDetail({
                 {sealed ? t.auction.sealedTarget : t.auction.topBid}
               </p>
               <Money
-                amount={sealed ? (status === "ended" ? auction.current_price : auction.target_price) : auction.current_price}
+                amount={sealed ? auction.target_price : auction.current_price}
                 className="mt-1 block truncate font-display text-[26px] font-extrabold leading-none text-primary drop-shadow-[0_0_12px_hsl(var(--primary)/0.25)]"
                 codeClassName="text-xs text-primary/60"
               />
+              {sealed && Number(auction.market_price) > 0 && (
+                <p className="mt-1 text-[10px] font-semibold text-muted-foreground">
+                  {t.auction.marketPrice} <s className="tabular-nums">{formatMoney(Number(auction.market_price))}</s>
+                </p>
+              )}
               {!sealed && (
                 <p className="mt-1 text-[10px] font-semibold text-muted-foreground">
                   {t.auction.bidIncrement} <span className="tabular-nums">{formatMoney(auction.bid_increment)}</span>

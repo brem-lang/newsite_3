@@ -56,7 +56,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     title: "", description: "", image_url: "", category_id: "", brand_id: "",
     entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0,
     bid_increment: 1, duration_hours: 1, status: "open",
-    scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0,
+    scheduled_start_time: "", mode: "highest", target_price: 0, market_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0,
     bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440,
     cost_price: 0, other_cost: 0,
     max_submissions_per_user: 0, max_submissions_per_request: 1, submission_cooldown_seconds: 0
@@ -76,7 +76,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     1,
     Math.round((Number(form.entry_fee) || 0) / (Number(form.bid_increment) || 1))
   );
-  // Open Numbers: the admin sets free numbers, extra price and extra limit
+  // Closest to Price: the admin sets free numbers, extra price and extra limit
   // directly; free numbers never carry a per-number fee.
   const onFree = Math.max(1, Math.floor(Number(form.bids_per_participant) || 0));
   const onExtraPrice = Math.max(0, Math.round((Number(form.extra_bid_price) || 0) * 100) / 100);
@@ -101,6 +101,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         scheduled_start_time: toLocalInput(auction.scheduled_start_time),
         mode: auction.mode || "highest",
         target_price: auction.target_price ?? 0,
+        market_price: auction.market_price ?? 0,
         bid_fee: auction.bid_fee ?? 0,
         bids_per_participant: auction.bids_per_participant ?? 5,
         extra_bid_price: auction.extra_bid_price ?? 0,
@@ -124,7 +125,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
     } else {
       setAutoQuota(true);
       setUnlimitedQuota(false);
-      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0, max_submissions_per_user: 0, max_submissions_per_request: 1, submission_cooldown_seconds: 0 });
+      setForm({ title: "", description: "", image_url: "", category_id: "", brand_id: "", entry_fee: 10, max_subscribers: 10, min_participants: 0, start_price: 0, bid_increment: 1, duration_hours: 1, status: "open", scheduled_start_time: "", mode: "highest", target_price: 0, market_price: 0, bid_fee: 0, bids_per_participant: 5, extra_bid_price: 0, max_extra_numbers: 0, bid_rate_limit: 0, bid_rate_window_minutes: 10, min_round_minutes: 5, pool_warn_pct: 20, max_restarts: 3, anti_snipe_seconds: 0, hold_retry_minutes: 1440, cost_price: 0, other_cost: 0, max_submissions_per_user: 0, max_submissions_per_request: 1, submission_cooldown_seconds: 0 });
     }
   }, [auction, open]);
 
@@ -164,6 +165,12 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
       toast.error(t.admin.fields.targetPrice || "Selling price (target)");
       return;
     }
+    // The winner pays the selling price, so it must be below the market price,
+    // or winning would cost the same as buying the item in a shop.
+    if (form.mode === "closest" && !live && !(Number(form.market_price) > Number(form.target_price))) {
+      toast.error(t.admin.fields.marketPriceTooLow || "Set a market price higher than the selling price, so winning is a real deal.");
+      return;
+    }
     if (form.mode === "closest" && Number(form.max_extra_numbers) > 0 && !(onExtraPrice > 0)) {
       toast.error(t.admin.fields.onExtraNeedsPrice || "Set a price per extra number, or set maximum extra numbers to 0.");
       return;
@@ -191,6 +198,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
         scheduled_start_time: fromLocalInput(form.scheduled_start_time),
         mode: form.mode,
         target_price: form.mode === "closest" ? Number(form.target_price) || 0 : null,
+        market_price: form.mode === "closest" ? Number(form.market_price) || null : null,
         bid_fee: 0,
         bids_per_participant: effectiveQuota,
         extra_bid_price: form.mode === "closest" ? onExtraPrice : 0,
@@ -431,6 +439,11 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                 <fieldset disabled={live} className="contents">
                 <Field label={t.admin.fields.targetPrice || "Selling price (target)"}>
                   <Input type="number" min="0" step="0.01" value={form.target_price} onChange={(e) => set("target_price", e.target.value)} />
+                  <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.targetPriceHint || "The winner pays this price."}</p>
+                </Field>
+                <Field label={t.admin.fields.marketPrice || "Market price"}>
+                  <Input type="number" min="0" step="0.01" value={form.market_price} onChange={(e) => set("market_price", e.target.value)} />
+                  <p className="mt-1 text-xs text-muted-foreground">{t.admin.fields.marketPriceHint || "The normal shop price, shown to players. Must be higher than the selling price."}</p>
                 </Field>
                 <Field label={t.admin.fields.onFreeNumbers || "Free numbers per player"}>
                   <Input type="number" min="1" step="1" value={form.bids_per_participant} onChange={(e) => set("bids_per_participant", e.target.value)} />

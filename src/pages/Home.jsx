@@ -36,7 +36,7 @@ export default function Home() {
   const running = auctions.filter(isRunningAuction);
   const liveCount = running.filter((a) => effectiveStatus(a) === "live").length;
   const seatsFilled = running.reduce((s, a) => s + (a.subscriber_ids?.length || 0), 0);
-  // Top prize: the selling price of Open Numbers auctions, the current price
+  // Top prize: the selling price of Closest to Price auctions, the current price
   // of highest-bid ones — the same figure the auction cards show.
   const topBid = running.reduce((m, a) => Math.max(m, headlinePrice(a)), 0);
 

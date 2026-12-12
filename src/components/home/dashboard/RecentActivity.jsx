@@ -76,7 +76,7 @@ function BidFeed({ bids, auctionsById, userId, limit, fill }) {
                   {ago(ts, now, t)}
                 </span>
               </span>
-              {/* Open Numbers: every number is public; a duplicate shows as cancelled. */}
+              {/* Closest to Price: every number is public; a duplicate shows as cancelled. */}
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <span className={cn("text-sm font-extrabold tabular-nums", b.burned ? "text-muted-foreground line-through" : "text-primary")}>
                   {b.amount == null ? "—" : formatMoney(Number(b.amount))}

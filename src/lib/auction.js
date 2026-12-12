@@ -133,7 +133,7 @@ export function isSubscribed(auction, userId) {
 }
 /* ---------------- sealed "closest to the price" mode ---------------- */
 
-/** True for an Open Numbers auction: the lowest unique number below the price wins. */
+/** True for a Closest to Price auction: the highest unique number below the price wins. */
 export function isClosestMode(auction) {
   return auction?.mode === "closest";
 }
@@ -202,9 +202,9 @@ export function validClosestAmount(auction, amount, bidState) {
 }
 
 /**
- * The headline price for cards and stats. An Open Numbers auction has no
- * running price (the lowest unique number only counts at the end), so it shows
- * its selling price; a highest-bid auction shows its current price.
+ * The headline price for cards and stats. A Closest to Price auction has no
+ * running price (the winner pays the selling price), so it shows its selling
+ * price; a highest-bid auction shows its current price.
  */
 export function headlinePrice(auction) {
   if (!auction) return 0;
@@ -223,7 +223,7 @@ export function maxOpenNumber(auction) {
 }
 
 /**
- * Open Numbers limits for one player, mirrored from place_closest_bid:
+ * Closest to Price limits for one player, mirrored from place_closest_bid:
  * free numbers first ($0 each), then up to extraMax numbers at extraPrice each.
  * Cancelled (duplicate) numbers count toward both.
  */
@@ -281,8 +281,8 @@ export const BID_CANCELLED = "cancelled";
 /**
  * The value cards show as "Your bid" for each auction, from the player's own
  * bid rows ({ auction_id, user_id, amount, archived, burned }).
- * Open Numbers: the LOWEST valid (not cancelled) number, since the lowest
- * unique number wins; BID_CANCELLED when every number was cancelled.
+ * Closest to Price: the HIGHEST valid (not cancelled) number, since the
+ * highest unique number wins; BID_CANCELLED when every number was cancelled.
  * Other modes: the highest bid.
  */
 export function myBidsByAuction(bids, userId, auctionsById = {}) {
@@ -294,7 +294,7 @@ export function myBidsByAuction(bids, userId, auctionsById = {}) {
     const amount = Number(b.amount);
     if (isClosestMode(auctionsById[id])) {
       if (b.burned) { sawCancelled[id] = true; continue; }
-      if (best[id] == null || amount < best[id]) best[id] = amount;
+      if (best[id] == null || amount > best[id]) best[id] = amount;
     } else if (best[id] == null || amount > best[id]) {
       best[id] = amount;
     }
@@ -316,7 +316,7 @@ export function yourBidText(t, value, symbol, auction) {
  * Why a finished round has no winner, from its own bids (pass every bid of
  * the auction; only the auction's current round is counted):
  *   "cancelled"    auction was cancelled (voided), everyone refunded
- *   "allCancelled" numbers were placed but none was unique (Open Numbers), refunded
+ *   "allCancelled" numbers were placed but none was unique (Closest to Price), refunded
  *   "noBids"       nobody placed a number / bid
  * Returns null while the auction has a winner.
  */

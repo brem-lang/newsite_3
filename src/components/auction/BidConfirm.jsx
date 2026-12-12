@@ -1,7 +1,7 @@
 import React from "react";
 import { CheckCircle2, Wallet, Zap, Gavel } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Money } from "@/lib/currency";
+import { Money, formatMoney } from "@/lib/currency";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openNumbersQuota } from "@/lib/auction";
@@ -10,7 +10,7 @@ import { openNumbersQuota } from "@/lib/auction";
  * Screen 06 — bid review and confirmation.
  * The amount the participant typed is shown one more time with what this
  * submit costs, the wallet balance and the bids left, before it is saved.
- * Open Numbers: the cost is the extra-number price once the free numbers are
+ * Closest to Price: the cost is the extra-number price once the free numbers are
  * used up (same rule as the server), never the per-bid fee, which is $0 there.
  */
 export default function BidConfirm({
@@ -34,6 +34,8 @@ export default function BidConfirm({
         done: "Your bid is saved",
         doneHint: "It now appears on the auction straight away.",
         close: "Close",
+        winPays: "If you win, you pay the selling price of {price}, not your number.",
+        burnFee: "If someone else picks this number too, it is cancelled for both of you and its fee is not returned when the round has a winner.",
       };
 
   const openNumbers = auction?.mode === "closest";
@@ -79,6 +81,13 @@ export default function BidConfirm({
             : <>{copy.fee}: {fee > 0 ? <Money amount={fee} /> : copy.free}</>}
         </p>
       </div>
+
+      {openNumbers && (
+        <div className="space-y-1 rounded-xl border border-border bg-secondary/40 p-3 text-[12px] text-muted-foreground">
+          <p>{copy.winPays.replace("{price}", formatMoney(Number(auction?.target_price || 0)))}</p>
+          {fee > 0 && <p>{copy.burnFee}</p>}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-accent/30 bg-accent/10 p-3">

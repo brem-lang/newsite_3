@@ -342,7 +342,7 @@ function closeQuota(a: Row): number {
 }
 
 /**
- * Players who count toward the minimum. Open Numbers: only players with at
+ * Players who count toward the minimum. Closest to Price: only players with at
  * least one valid (not cancelled) number; idle joiners never count. Other
  * modes: everyone who joined.
  */
@@ -478,7 +478,7 @@ async function ensureAuctionState(a: Row): Promise<Row> {
     }
 
     const timeUp = now >= new Date(a["end_time"]);
-    // Open Numbers: only players with at least one valid number count as
+    // Closest to Price: only players with at least one valid number count as
     // active; idle joiners never count toward the minimum.
     const joined = timeUp && quota > 0 ? await activeParticipants(a) : 0;
     const seatsFull = quota > 0 ? joined >= quota : true;
@@ -562,9 +562,10 @@ async function releaseUserHold(auctionId: string, round: number, userId: string,
 }
 
 /**
- * Open Numbers winner: the LOWEST unique (never cancelled) number of the
+ * Closest to Price winner: the HIGHEST unique (never cancelled) number of the
  * current round below the selling price. Cancelled numbers never win; when no
- * unique number exists the round has no winner and is fully refunded.
+ * unique number exists the round has no winner and is fully refunded. The
+ * number only decides who wins: the winner pays the selling price.
  */
 async function closestWinner(a: Row): Promise<{ userId: string; amount: number } | null> {
   const { data, error } = await admin.rpc("open_numbers_winner", { _auction_id: a["id"] });
@@ -572,6 +573,16 @@ async function closestWinner(a: Row): Promise<{ userId: string; amount: number }
   const row = (Array.isArray(data) ? data[0] : data) as Row | null;
   if (!row || !row["user_id"]) return null;
   return { userId: String(row["user_id"]), amount: Number(row["amount"]) };
+}
+
+/** The "you won" sentence: names the winning number and what is due. */
+function winText(a: Row, winningNumber: number | null, due: number): string {
+  const money = (n: number) => `$${Number(n || 0).toFixed(2)}`;
+  if (isClosest(a) && winningNumber !== null) {
+    return `You won "${a["title"]}"! Your number ${money(winningNumber)} was the highest unique number. ` +
+      `You pay the selling price of ${money(due)}.`;
+  }
+  return `You won "${a["title"]}" with a winning bid of ${money(due)}.`;
 }
 
 /**
@@ -650,19 +661,20 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
   if (isClosest(a)) patch["highest_bidder_id"] = winnerId;
 
   if (winnerId) {
-    const winningAmount = closestAmount !== null ? closestAmount : Number(a["current_price"] || 0);
+    // Closest to Price: the winning number only decides who wins; the winner
+    // pays the selling price. Highest bid: the winner pays their bid.
+    const dueAmount = isClosest(a) ? Number(a["target_price"] || 0) : Number(a["current_price"] || 0);
 
     // Winners are NEVER charged from their wallet. The win is recorded as unpaid
     // with a unique payment link the winner can settle later (or manually with
     // the team). `paid` only turns true once an admin marks it paid.
-    const payment = await ensureWinnerPayment(a, winnerId, winningAmount);
+    const payment = await ensureWinnerPayment(a, winnerId, dueAmount);
     paymentId = payment?.["id"] ? String(payment["id"]) : null;
     patch["paid"] = payment?.["status"] === "paid";
     patch["winner_notified"] = true;
 
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
-    const text =
-      `You won "${a["title"]}" with a winning bid of $${Number(winningAmount || 0).toFixed(2)}.` +
+    const text = winText(a, closestAmount, Number(payment?.["amount"] ?? dueAmount)) +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: winnerId,
@@ -682,7 +694,7 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
 
   await mustWrite(admin.from("auctions").update(patch).eq("id", a["id"]));
 
-  // Open Numbers with no unique number: everyone gets back everything they paid
+  // Closest to Price with no unique number: everyone gets back everything they paid
   // into this round (entry fee, extra numbers, cancelled numbers). Idempotent.
   let noWinnerRefund: Row = null;
   if (isClosest(a) && !winnerId) {
@@ -806,7 +818,7 @@ function participationError(res: Row): string | null {
   }
 }
 
-/** Several Open Numbers in one request: notify cancelled owners, report each. */
+/** Several Closest to Price in one request: notify cancelled owners, report each. */
 async function closestBatchResult(user: Row, a: Row, raw: Row, amounts: number[]) {
   const results = (Array.isArray(raw["results"]) ? raw["results"] : []) as Row[];
   for (const r of results) {
@@ -1075,7 +1087,7 @@ async function auctionBidState(user: Row, body: Payload) {
     ended,
     credits: Number((creditRow as Row | null)?.["credits"] || 0),
     extra_bid_price: Number(a["extra_bid_price"] || 0),
-    // Open Numbers limits, mirrored from place_closest_bid.
+    // Closest to Price limits, mirrored from place_closest_bid.
     free_quota: Math.max(Number(a["bids_per_participant"] || 0), 1),
     extra_max: Number(a["extra_bid_price"] || 0) > 0 ? Math.max(Number(a["max_extra_numbers"] || 0), 0) : 0,
     max_number: Math.max(Math.round(Number(a["target_price"] || 0) * 100) - 1, 0) / 100,
@@ -1172,7 +1184,7 @@ async function auctionNumberPool(_user: Row, body: Payload) {
     startTime && minRoundMinutes > 0
       ? Math.min(startTime + minRoundMinutes * 60_000, endTime ?? Infinity)
       : null;
-  // Open Numbers rounds run to their end time: the pool no longer shortens
+  // Closest to Price rounds run to their end time: the pool no longer shortens
   // the clock, so the projected end is the deadline itself.
   const projectedEnd = endTime;
 
@@ -2286,6 +2298,13 @@ async function winnerPayment(user: Row, body: Payload) {
           image_url: a["image_url"] || null,
           mode: a["mode"] || "highest",
           end_time: a["end_time"] || null,
+          market_price: a["market_price"] != null ? Number(a["market_price"]) : null,
+          // Closest to Price: the number that won (it only decides who wins;
+          // the amount due is the selling price). Only for the current winner.
+          winning_number:
+            isClosest(a) && a["winner_id"] === p["user_id"] && Number(a["round"] || 1) === Number(p["round"] || 1)
+              ? Number(a["current_price"] || 0)
+              : null,
         }
       : null,
   });
@@ -2409,19 +2428,21 @@ async function voidWin(actor: Row, body: Payload) {
   const runnerUp = await findRunnerUp(a, excluded);
   const patch: Row = { paid: false, winner_id: runnerUp?.userId || null };
   if (runnerUp) {
+    // current_price keeps the winning number (Closest to Price) or bid (Highest
+    // bid) for display; what is due is the selling price or that bid.
     patch["current_price"] = runnerUp.amount;
     if (isClosest(a)) patch["highest_bidder_id"] = runnerUp.userId;
+    const due = isClosest(a) ? Number(a["target_price"] || 0) : runnerUp.amount;
     const payment = await ensureWinnerPayment(
       { ...a, round: Number(a["round"] || 1) },
       runnerUp.userId,
-      runnerUp.amount,
+      due,
     );
     const winner = await getRow("profiles", runnerUp.userId);
     patch["winner_name"] =
       winner?.["full_name"] || (winner?.["email"] ? String(winner["email"]).split("@")[0] : "Winner");
     const link = payment?.["token"] ? `/pay/${payment["token"]}` : null;
-    const text =
-      `You won "${a["title"]}" with $${Number(runnerUp.amount || 0).toFixed(2)}.` +
+    const text = winText(a, isClosest(a) ? runnerUp.amount : null, Number(payment?.["amount"] ?? due)) +
       (link ? ` Complete your payment here: ${link}` : "");
     await notify({
       user_id: runnerUp.userId,
@@ -2440,7 +2461,11 @@ async function voidWin(actor: Row, body: Payload) {
   return ok({ promoted: runnerUp?.userId || null, amount: runnerUp?.amount ?? null });
 }
 
-/** Next best bidder for the round, ignoring anyone already offered the win. */
+/**
+ * Next best bidder for the round, ignoring anyone already offered the win.
+ * Closest to Price: the next-highest unique (never cancelled) number below the
+ * selling price; cancelled numbers never win. Highest bid: the next-highest bid.
+ */
 async function findRunnerUp(a: Row, excluded: Set<string>): Promise<{ userId: string; amount: number } | null> {
   const round = Number(a["round"] || 1);
   let q = admin
@@ -2449,13 +2474,10 @@ async function findRunnerUp(a: Row, excluded: Set<string>): Promise<{ userId: st
     .eq("auction_id", a["id"])
     .eq("round", round)
     .eq("archived", false);
-  if (isClosest(a) && Number(a["target_price"] || 0) > 0) q = q.lte("amount", Number(a["target_price"]));
+  if (isClosest(a)) q = q.eq("burned", false).lt("amount", Number(a["target_price"] || 0));
   const { data } = await q.order("amount", { ascending: false }).order("created_date", { ascending: true });
 
-  const rows = (data || []) as Row[];
-  const pick = (burned: boolean) =>
-    rows.find((r) => !excluded.has(String(r["user_id"])) && Boolean(r["burned"]) === burned);
-  const row = pick(false) || (isClosest(a) ? pick(true) : undefined);
+  const row = ((data || []) as Row[]).find((r) => !excluded.has(String(r["user_id"])));
   return row ? { userId: String(row["user_id"]), amount: Number(row["amount"]) } : null;
 }
 

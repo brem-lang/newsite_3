@@ -42,7 +42,7 @@ export default function WinnerCelebration({ status, auction, userId }) {
         <div>
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{t.auction.prize}</p>
           <p className="font-display font-bold text-foreground">{auction?.title}</p>
-          <p className="font-display text-xl font-extrabold text-success">{formatMoney((auction?.current_price || 0))}</p>
+          <p className="font-display text-xl font-extrabold text-success">{formatMoney(Number((auction?.mode === "closest" ? auction?.target_price : auction?.current_price) || 0))}</p>
         </div>
       </div>
     </div>

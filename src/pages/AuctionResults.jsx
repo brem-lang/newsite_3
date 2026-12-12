@@ -51,9 +51,9 @@ export default function AuctionResults() {
   const participants = auction.subscriber_ids?.length || 0;
   const sorted = [...bids].sort((a, b) => {
     if (closest) {
-      // Lowest unique number wins: valid numbers first, lowest first.
+      // Highest unique number wins: valid numbers first, highest first.
       if (!!a.burned !== !!b.burned) return a.burned ? 1 : -1;
-      return Number(a.amount) - Number(b.amount);
+      return Number(b.amount) - Number(a.amount);
     }
     return Number(b.amount) - Number(a.amount);
   });
@@ -93,7 +93,7 @@ export default function AuctionResults() {
                 </p>
               </div>
               <div className="ms-auto text-end">
-                <p className="text-[10px] font-bold uppercase text-muted-foreground">{copy.winningBid}</p>
+                <p className="text-[10px] font-bold uppercase text-muted-foreground">{closest ? (copy.winningNumber || "Winning number") : copy.winningBid}</p>
                 <Money amount={auction.current_price} className="font-display text-xl font-extrabold text-primary" />
               </div>
             </div>

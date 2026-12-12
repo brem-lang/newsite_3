@@ -55,7 +55,7 @@ export default function Dashboard() {
   );
   const reload = useRefreshAuctionLists();
 
-  // Open Numbers: lowest valid number (or "all cancelled"); other modes: highest bid.
+  // Closest to Price: highest valid number (or "all cancelled"); other modes: highest bid.
   const myBidByAuction = useMemo(
     () => myBidsByAuction(bids, user?.id, auctionsById),
     [bids, user?.id, auctionsById],

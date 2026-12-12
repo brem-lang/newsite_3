@@ -4,11 +4,11 @@ const translations = {
   en: {
     dir: "ltr",
     brand: "BidKita",
-    tagline: "Open Numbers auctions: the lowest unique number wins. Top up, join, and pick smart.",
+    tagline: "Closest to Price auctions: the highest unique number under the price wins. Top up, join, and pick smart.",
     nav: { auctions: "Auctions", wallet: "Wallet", balance: "Balance", admin: "Admin", account: "Account", home: "Home", explore: "Explore", bidboard: "My Bids", profile: "Profile" },
     home: {
-      heroTitle: "Pick low, stay unique, win.",
-      heroSubtitle: "Join an auction, submit your numbers before the timer ends, and the lowest number nobody else picked wins the item at that price.",
+      heroTitle: "Get close, stay unique, win.",
+      heroSubtitle: "Join an auction and submit numbers before the timer ends. The number closest to the price that nobody else picked wins, and the winner buys the item at the selling price, below the market price.",
       browse: "Browse auctions",
       sectionTitle: "Live & upcoming auctions",
       signInToSeeAll: "Sign in to see all auctions",
@@ -28,12 +28,13 @@ const translations = {
       year: "year",
       years: "years",
       currentPrice: "Current price",
-      sealedTitle: "Open Numbers",
+      sealedTitle: "Closest to Price",
       sealedTarget: "Selling price",
+      marketPrice: "Market price",
       onFreeNumbersStat: "Free numbers",
       sealedYourNumber: "Your number",
       sealedSubmit: "Submit number",
-      sealedHint: "Pick a unique number from {min} to {max} (below the {target} selling price). The lowest unique number wins. If two players pick the same number it is cancelled for both and can never win.",
+      sealedHint: "Pick a unique number from {min} to {max} (below the {target} selling price). The highest unique number wins, and the winner pays the {target} selling price. If two players pick the same number it is cancelled for both and can never win.",
       sealedStepHint: "Allowed step: {step}",
       sealedFee: "Fee per bid",
       sealedFeeHint: "Each number you submit costs {fee} from your wallet.",
@@ -191,9 +192,9 @@ const translations = {
       outbid: "You were outbid — try again",
       minBid: "Minimum",
       leaderboard: "Leaderboard",
-      closestSealedHint: "Lowest unique so far · all numbers visible",
-      closestRevealed: "Lowest unique number",
-      closestGap: "Lowest unique number leads",
+      closestSealedHint: "Highest unique so far · all numbers visible",
+      closestRevealed: "Highest unique number",
+      closestGap: "Highest unique number leads",
       topBid: "Top bid",
       quickBid: "Quick bid",
       chipMin: "+Min",
@@ -243,6 +244,7 @@ const translations = {
         cancelled: "Auction cancelled — participants refunded",
       },
       winningBid: "Winning bid",
+      winningNumber: "Winning number",
       allBids: "All bids",
       empty: "No bids were placed",
       cancelled: "Cancelled",
@@ -402,7 +404,7 @@ const translations = {
     },
     hub: {
       title: "Auctions",
-      subtitle: "Browse live and upcoming auctions. Join, pick your numbers, and aim for the lowest unique one.",
+      subtitle: "Browse live and upcoming auctions. Join, pick your numbers, and get as close to the price as you can without matching anyone.",
       greeting: "Hey",
       balance: "Wallet balance",
       activeBids: "Active bids",
@@ -638,7 +640,7 @@ const translations = {
       nav: { auctions: "Auctions", howItWorks: "How it works", about: "About", contact: "Contact" },
       hero: {
         browse: "Browse auctions",
-        entryNote: "Free numbers with every entry · lowest unique number wins",
+        entryNote: "Free numbers with every entry · highest unique number wins",
         featured: "Featured auction",
         bidNow: "View & bid",
         notLive: "Open for entry",
@@ -657,14 +659,14 @@ const translations = {
         step2Title: "Join an auction",
         step2: "Pay the entry fee to get your free numbers. Each auction shows its entry fee, free numbers and start time.",
         step3Title: "Pick your numbers",
-        step3: "Submit numbers before the timer ends. A number picked by two players is cancelled for both. The lowest unique number wins the item at that price."
+        step3: "Submit numbers before the timer ends. A number picked by two players is cancelled for both. The highest unique number under the price wins, and the winner buys the item at the selling price."
       },
       about: {
         title: "About BidKita",
-        text: "BidKita runs Open Numbers auctions: every player submits numbers, and the lowest number that no one else picked wins. We keep things fair and transparent: a clear entry fee, free numbers with every entry, limits per player and a live countdown. If an auction is cancelled or ends with no winner, every fee is refunded to your wallet.",
-        bullets: ["Clear entry fee with free numbers included", "The lowest unique number wins", "Duplicate numbers are cancelled, so there are no ties", "Full refund to your wallet if there is no winner"],
+        text: "BidKita runs Closest to Price auctions: every player submits numbers under the selling price, and the highest number that no one else picked wins. The winner buys the item at the selling price, which is below the market price. We keep things fair and transparent: a clear entry fee, free numbers with every entry, limits per player and a live countdown. If an auction is cancelled or ends with no winner, every fee is refunded to your wallet.",
+        bullets: ["Clear entry fee with free numbers included", "The highest unique number under the price wins", "Duplicate numbers are cancelled, so there are no ties", "Full refund to your wallet if there is no winner"],
         cardTitle: "Why BidKita",
-        cardText: "Pick a number nobody else picks and keep it the lowest one standing. When the countdown ends, that number wins the item at its own price. Simple, transparent and fair."
+        cardText: "Pick a number nobody else picks and keep it the closest one to the price. When the countdown ends, that player buys the item at the selling price, below the market price. Simple, transparent and fair."
       },
       contact: {
         title: "Contact us",
@@ -682,7 +684,7 @@ const translations = {
         whatsappValue: "@BidKita111"
       },
       footer: {
-        about: "Open Numbers auctions: submit your numbers, and the lowest unique number wins. Top up, join, and pick smart.",
+        about: "Closest to Price auctions: submit your numbers, and the highest unique number under the price wins. Top up, join, and pick smart.",
         explore: "Explore",
         accountTitle: "Account",
         legal: "Legal",
@@ -692,7 +694,7 @@ const translations = {
         rights: "All rights reserved.",
         madeWith: "Built for fair, competitive bidding.",
         privacyText: "We respect your privacy. We collect only the information needed to run auctions and process wallet transactions, such as your name, email and transaction history. We never sell your data, and we only use it to operate the platform and provide support. You may request deletion of your account and associated data at any time by contacting support.",
-        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live, unless the auction is cancelled or ends with no winner: then the entry fee and all number fees for that round are refunded to your wallet. Numbers and bids are binding. In Open Numbers auctions the lowest unique valid number at the end of the countdown wins; in highest-bid auctions the highest valid bid wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
+        termsText: "By using BidKita you agree to these terms. Entry fees are charged when you join an auction and are non-refundable once the auction goes live, unless the auction is cancelled or ends with no winner: then the entry fee and all number fees for that round are refunded to your wallet. Numbers and bids are binding. In Closest to Price auctions the highest unique valid number under the selling price at the end of the countdown wins, and the winner pays the selling price; in highest-bid auctions the highest valid bid wins. Wallet credits have no cash value outside the platform. We reserve the right to suspend accounts that violate these terms or attempt to manipulate auctions."
       }
     },
     admin: {
@@ -1237,7 +1239,7 @@ const translations = {
           type: "Type", count: "Count", total: "Total", empty: "Nothing to show yet.",
           burned: "Cancelled numbers", extraBids: "Extra numbers bought",
           rejected: "Rejected attempts", lastActivity: "Last activity",
-          modeClosest: "Open Numbers", modeHighest: "Highest bid", seats: "seats",
+          modeClosest: "Closest to Price", modeHighest: "Highest bid", seats: "seats",
           winner: "Winner", bidsUsed: "Bids used", paid: "Paid",
           best: "Best bid", gap: "Gap", joinedAt: "Joined", entryFee: "Entry fee",
           bidFees: "Bid fees", extraCreditsPaid: "Extra bids paid",
@@ -1354,8 +1356,12 @@ const translations = {
         minParticipantsHint: "There is no maximum. Extra participants can always join; the round only closes once this many have joined and the timer has run out.",
         mode: "Auction type",
         modeHighest: "Highest bid",
-        modeClosest: "Open Numbers (lowest unique wins)",
+        modeClosest: "Closest to Price (highest unique wins)",
         targetPrice: "Selling price",
+        targetPriceHint: "The winner pays this price.",
+        marketPrice: "Market price",
+        marketPriceHint: "The normal shop price, shown to players. Must be higher than the selling price.",
+        marketPriceTooLow: "Set a market price higher than the selling price, so winning is a real deal.",
         bidFee: "Fee charged per bid (0 = free)",
         bidFeeHint: "Taken from the participant's wallet every time they submit a number.",
         bidFeeAuto: "Calculate from entry fee x bid increment",
@@ -1367,7 +1373,7 @@ const translations = {
         onFreeNumbersHint: "Included in the entry fee. No charge per free number.",
         onMaxExtra: "Maximum extra numbers per player",
         onExtraNeedsPrice: "Set a price per extra number, or set maximum extra numbers to 0.",
-        onSummary: "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Lowest unique number wins.",
+        onSummary: "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Highest unique number wins and pays the selling price.",
         bidsPerParticipant: "Numbers per participant",
         bidsPerParticipantHint: "Every participant gets the same amount of numbers, and the next one only unlocks after all participants have used their current one.",
         bidsUnlimited: "Unlimited bids — only the wallet balance limits them",

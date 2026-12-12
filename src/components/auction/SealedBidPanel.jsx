@@ -8,8 +8,8 @@ import { sealedStep, snapToStep, maxOpenNumber, openNumbersQuota } from "@/lib/a
 
 import { formatNumber } from "@/lib/currency";
 /**
- * Open Numbers console: the player submits unique numbers from $0.01 up to one
- * cent below the selling price. The lowest unique number wins; a number picked
+ * Closest to Price console: the player submits unique numbers from $0.01 up to one
+ * cent below the selling price. The highest unique number wins; a number picked
  * by two players is cancelled for both. Free numbers cost nothing; once they
  * are used, each extra number is charged when it is submitted, up to the
  * auction's extra limit.

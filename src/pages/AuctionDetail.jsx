@@ -99,7 +99,7 @@ export default function AuctionDetail() {
   // a typed amount is never silently raised (it is rejected as too low instead).
   const bidTyped = useRef(false);
   const editBidAmount = (v) => { bidTyped.current = true; setBidAmount(v); };
-  // Open Numbers starts empty: only highest-bid mode pre-fills the next minimum,
+  // Closest to Price starts empty: only highest-bid mode pre-fills the next minimum,
   // and only once the auction (and so its mode) is known.
   useEffect(() => {
     if (!auction) return;
@@ -504,8 +504,13 @@ export default function AuctionDetail() {
               <div>
                 <p className="text-xs text-muted-foreground">{sealed ? t.auction.sealedTarget : t.auction.currentPrice}</p>
                 <p className="font-display text-4xl font-extrabold text-primary drop-shadow-[0_0_14px_hsl(var(--primary)/0.25)]">
-                  <Money amount={sealed ? (status === "ended" ? auction.current_price : auction.target_price) : auction.current_price} codeClassName="text-primary/60" />
+                  <Money amount={sealed ? auction.target_price : auction.current_price} codeClassName="text-primary/60" />
                 </p>
+                {sealed && Number(auction.market_price) > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t.auction.marketPrice} <s className="tabular-nums">{formatMoney(Number(auction.market_price))}</s>
+                  </p>
+                )}
               </div>
               <LiveCountdownRing auction={auction} total={totalMs} status={status} />
             </div>
@@ -513,7 +518,9 @@ export default function AuctionDetail() {
               <Stat icon={Users} label={t.auction.seats} value={`${filled}/${auction.max_subscribers}`} color="text-accent" />
               <Stat icon={Clock} label={t.auction.duration} value={formatDuration(auction.duration_minutes, t)} color="text-primary" />
               {sealed
-                ? <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={formatMoney(Number(auction.target_price || 0))} color="text-success" />
+                ? Number(auction.market_price) > 0
+                  ? <Stat icon={TrendingUp} label={t.auction.marketPrice} value={formatMoney(Number(auction.market_price))} color="text-success" />
+                  : <Stat icon={TrendingUp} label={t.auction.sealedTarget} value={formatMoney(Number(auction.target_price || 0))} color="text-success" />
                 : <Stat icon={TrendingUp} label={t.auction.bidIncrement} value={formatMoney(auction.bid_increment)} color="text-success" />}
             </div>
             {subscribed && <MyBidsCard auction={auction} bidState={bidState} />}

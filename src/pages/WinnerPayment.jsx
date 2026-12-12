@@ -61,6 +61,23 @@ export default function WinnerPayment() {
           <span className="text-sm text-muted-foreground">{t.pay?.amountDue || "Amount due"}</span>
           <span className="font-heading text-2xl font-bold">{formatMoney(Number(payment.amount || 0))}</span>
         </div>
+        {auction?.mode === "closest" && (
+          <div className="space-y-1 border-t border-border pt-3 text-sm text-muted-foreground">
+            {auction.winning_number != null && (
+              <p className="flex justify-between gap-3">
+                <span>{t.pay?.winningNumber || "Your winning number"}</span>
+                <span className="tabular-nums">{formatMoney(Number(auction.winning_number))}</span>
+              </p>
+            )}
+            {Number(auction.market_price) > 0 && (
+              <p className="flex justify-between gap-3">
+                <span>{t.pay?.marketPrice || "Market price"}</span>
+                <s className="tabular-nums">{formatMoney(Number(auction.market_price))}</s>
+              </p>
+            )}
+            <p className="text-xs">{t.pay?.closestHint || "Your number decided the win. You pay the selling price shown above."}</p>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 text-sm">
           {paid ? (

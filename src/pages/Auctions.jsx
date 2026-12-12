@@ -63,7 +63,7 @@ export default function Auctions() {
       if (b.archived) return; // bids from a previous round live in the archive
       total[b.auction_id] = (total[b.auction_id] || 0) + 1;
     });
-    // Open Numbers: lowest valid number (or "all cancelled"); other modes: highest bid.
+    // Closest to Price: highest valid number (or "all cancelled"); other modes: highest bid.
     const byId = Object.fromEntries(auctions.map((a) => [a.id, a]));
     return { total, mine: myBidsByAuction(bids, user?.id, byId) };
   }, [bids, auctions, user?.id]);

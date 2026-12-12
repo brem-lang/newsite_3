@@ -112,7 +112,7 @@ export async function createTestAuction(actor: Row, body: Payload): Promise<Resu
   if (target <= 0) return fail("invalid_selling_price");
 
   const entryFee = round2(Number(body["entry_fee"] ?? 5));
-  // Open Numbers: free numbers never carry a per-number fee.
+  // Closest to Price: free numbers never carry a per-number fee.
   const bidFee = 0;
   const extraBidPrice = round2(Number(body["extra_bid_price"] ?? 1));
   const quota = Math.max(1, Number(body["bids_per_participant"] ?? 5));

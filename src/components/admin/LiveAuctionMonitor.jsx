@@ -84,13 +84,13 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
 
 
 
-    // Open Numbers leader: the lowest unique (not cancelled) number below the price.
+    // Closest to Price leader: the highest unique (not cancelled) number below the price.
     let closest = null;
     if (isSealed) {
       const target = Number(auction?.target_price || 0);
       const valid = live.filter((b) => !b.burned && (!target || Number(b.amount) < target));
       if (valid.length) {
-        closest = valid.reduce((best, b) => (Number(b.amount) < Number(best.amount) ? b : best), valid[0]);
+        closest = valid.reduce((best, b) => (Number(b.amount) > Number(best.amount) ? b : best), valid[0]);
       }
     }
 
@@ -100,7 +100,7 @@ export function useLiveAuctionStats(auction, bids = [], credits = [], txns = [])
       round, isSealed, live, archived, participants, burnedNumbers, closest, pool,
       seatTarget: target,
 
-      // Open Numbers: only players with at least one valid number are active.
+      // Closest to Price: only players with at least one valid number are active.
       seated: isSealed ? participants.filter((p) => p.used - p.burned > 0).length : seated.length,
       silent: participants.filter((p) => p.used === 0),
       totals: { feeTotal, creditsSpendTotal, entryTotal, creditsSold: participants.reduce((s, p) => s + p.extra, 0) },
@@ -233,7 +233,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
               <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse" />Live · Round {s.round}
             </span>
             <span>·</span>
-            <span>{s.isSealed ? "Open Numbers" : "Ascending"}</span>
+            <span>{s.isSealed ? "Closest to Price" : "Ascending"}</span>
             <span>·</span>
             <span dir="ltr">{s.seated}/{s.seatTarget} participants (minimum)</span>
           </SheetDescription>
@@ -245,7 +245,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
             <Stat icon={Gavel} label="Bids this round" value={s.live.length} hint={`${s.burnedNumbers.length} burned`} />
             <Stat icon={Coins} label="Fees collected" value={`${currency}${money(s.totals.feeTotal + s.totals.creditsSpendTotal)}`} hint={`${s.totals.creditsSold} extra numbers sold`} />
             {s.isSealed ? (
-              <Stat icon={Target} label="Selling price (hidden)" value={`${currency}${money(auction.target_price)}`} hint={s.closest ? "Lowest unique number leads" : "No valid number yet"} />
+              <Stat icon={Target} label="Selling price" value={`${currency}${money(auction.target_price)}`} hint={s.closest ? "Winner pays this price" : "No valid number yet"} />
             ) : (
               <Stat icon={Trophy} label="Current bid" value={`${currency}${money(auction.current_price)}`} hint={users[auction.highest_bidder_id]?.full_name || "No bids yet"} />
             )}
@@ -254,7 +254,7 @@ export default function LiveAuctionMonitor({ auction, users = {}, bids = [], cre
           {s.isSealed && (
             <div className="rounded-xl border border-border bg-secondary/40 p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Lowest unique number</p>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Highest unique number</p>
                 {s.closest ? (
                   <p className="font-semibold mt-0.5 flex items-center gap-2 min-w-0">
                     <Name users={users} id={s.closest.user_id} />

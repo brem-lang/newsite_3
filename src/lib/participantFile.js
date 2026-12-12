@@ -104,8 +104,8 @@ export function auctionRollups(payload = {}) {
       const target = num(a.target_price);
       let best = null;
       if (closest && active.length > 0) {
-        // Open Numbers: the player's best is their lowest valid number.
-        best = active.reduce((acc, b) => (num(b.amount) < num(acc.amount) ? b : acc));
+        // Closest to Price: the player's best is their highest valid number.
+        best = active.reduce((acc, b) => (num(b.amount) > num(acc.amount) ? b : acc));
       } else if (!closest && live.length > 0) {
         best = live.reduce((acc, b) => (num(b.amount) > num(acc.amount) ? b : acc));
       }
@@ -118,9 +118,9 @@ export function auctionRollups(payload = {}) {
           if (b.archived || b.burned) continue;
           const amount = num(b.amount);
           const prev = perUser.get(b.user_id);
-          if (prev == null || amount < prev) perUser.set(b.user_id, amount);
+          if (prev == null || amount > prev) perUser.set(b.user_id, amount);
         }
-        const gaps = Array.from(perUser.entries()).sort((x, y) => x[1] - y[1]);
+        const gaps = Array.from(perUser.entries()).sort((x, y) => y[1] - x[1]);
         const idx = gaps.findIndex(([uid]) => uid === userId);
         if (idx >= 0) rank = { position: idx + 1, of: gaps.length };
       }

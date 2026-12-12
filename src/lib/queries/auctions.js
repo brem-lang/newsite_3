@@ -152,7 +152,7 @@ export function useAuctionList(viewer, limit, options = {}) {
  * Live bid feed for /home. The list always comes from the server function
  * (it decides which amounts may be shown), so a realtime bid event only
  * triggers a re-read, at most once per window. Every amount is public; realtime
- * still never delivers other people's live Open Numbers rows (row-level
+ * still never delivers other people's live Closest to Price rows (row-level
  * security), so a slow poll picks those up.
  */
 export function useRecentBids(viewer, auctionIds = []) {
@@ -488,7 +488,7 @@ export function useAuctionActions(auctionId, userId) {
     },
   });
 
-  // Extra Open Numbers are charged per submitted number (placeBid); the old
+  // Extra Closest to Price are charged per submitted number (placeBid); the old
   // bulk "buy credits" step no longer exists.
   return { join, placeBid };
 }

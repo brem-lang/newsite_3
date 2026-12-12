@@ -7,7 +7,7 @@ import { openNumbersQuota } from "@/lib/auction";
 /**
  * Compact "how many bids do I have here" card.
  * Shows the bids the signed-in user placed in the current round and how many
- * are still left. Open Numbers uses the same limits as the server (free
+ * are still left. Closest to Price uses the same limits as the server (free
  * numbers first, then pay-per-number extras up to the extra cap), so the
  * total is free + extra and never reads "15/10".
  */
