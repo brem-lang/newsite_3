@@ -98,6 +98,17 @@ export const bidQueries = {
       enabled: !!auctionId,
       staleTime: 60_000,
     }),
+  /**
+   * Results of finished rounds (auction_rounds). Row-level security returns
+   * only rounds the user bid in (admins: every round).
+   */
+  myRounds: (userId) =>
+    queryOptions({
+      queryKey: bidKeys.myRounds(userId),
+      queryFn: async () => (await base44.entities.AuctionRound.list("-ended_at", 500)) || [],
+      enabled: !!userId,
+      staleTime: 60_000,
+    }),
   /** The signed-in user's own bids (newest first). */
   mine: (userId) =>
     queryOptions({

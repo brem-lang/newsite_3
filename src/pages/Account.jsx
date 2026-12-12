@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
-import { useAuctionList, useMyBids } from "@/lib/queries/auctions";
+import { bidQueries, useAuctionList, useMyBids } from "@/lib/queries/auctions";
 import { useMe } from "@/lib/queries/account";
 import { accountKeys } from "@/lib/queries/keys";
 import { Trophy, Clock, XCircle, MinusCircle, Gavel, ArrowLeft, Heart, Search, Compass, Pencil, KeyRound, ShieldCheck, LogOut, LifeBuoy } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, formatMoney } from "@/lib/currency";
-import { effectiveStatus } from "@/lib/auction";
+import { roundOutcome } from "@/lib/auction";
 import { Image } from "@/components/ui/image";
 import { Badge } from "@/components/ui/badge";
 import WinnerBadge from "@/components/WinnerBadge";
@@ -45,9 +45,16 @@ export default function Account() {
   // My bids + the shared auction list (same cache as the hub and dashboard).
   const bidsQuery = useMyBids(user?.id);
   const auctionsQuery = useAuctionList(user?.id);
+  const roundsQuery = useQuery(bidQueries.myRounds(user?.id));
   const { data: me } = useMe(!!user);
   const bids = bidsQuery.data ?? NONE;
-  const loading = bidsQuery.isPending || auctionsQuery.isPending;
+  const loading = bidsQuery.isPending || auctionsQuery.isPending || roundsQuery.isPending;
+  // Results of finished rounds, by "auctionId:round".
+  const roundsByKey = useMemo(() => {
+    const map = {};
+    (roundsQuery.data || []).forEach((r) => { map[`${r.auction_id}:${r.round}`] = r; });
+    return map;
+  }, [roundsQuery.data]);
   const auctions = useMemo(() => {
     const map = {};
     (auctionsQuery.data || []).forEach((a) => { map[a.id] = a; });
@@ -60,19 +67,30 @@ export default function Account() {
       Promise.all([
         bidsQuery.refetch(),
         auctionsQuery.refetch(),
+        roundsQuery.refetch(),
         qc.invalidateQueries({ queryKey: accountKeys.me() }),
       ]),
-    [bidsQuery, auctionsQuery, qc],
+    [bidsQuery, auctionsQuery, roundsQuery, qc],
   );
 
 
   const watchlist = watched.map((wid) => auctions[wid]).filter(Boolean);
 
+  // One entry per auction round the user bid in: a relaunched auction's
+  // earlier round keeps its own result instead of following the new round.
   const participations = useMemo(() => {
     const byAuction = {};
     for (const b of bids) {
-      const key = b.auction_id;
-      if (!byAuction[key]) byAuction[key] = { auction: auctions[key], highest: 0, count: 0, last: null };
+      const round = Number(b.round || 1);
+      const key = `${b.auction_id}:${round}`;
+      if (!byAuction[key]) {
+        const auction = auctions[b.auction_id];
+        byAuction[key] = {
+          key, auction, round, highest: 0, count: 0, last: null,
+          past: !!auction && round < Number(auction.round || 1),
+          record: roundsByKey[key] || null,
+        };
+      }
       byAuction[key].count++;
       if (b.amount > byAuction[key].highest) byAuction[key].highest = b.amount;
       if (!byAuction[key].last || new Date(b.created_date) > new Date(byAuction[key].last)) {
@@ -82,16 +100,9 @@ export default function Account() {
     return Object.values(byAuction)
       .filter((p) => p.auction)
       .sort((a, b) => new Date(b.last || 0) - new Date(a.last || 0));
-  }, [bids, auctions]);
+  }, [bids, auctions, roundsByKey]);
 
-  const outcomeOf = (p) => {
-    const status = effectiveStatus(p.auction);
-    if (status === "ended") {
-      if (p.auction.winner_id === user.id) return "won";
-      return p.auction.winner_id ? "lost" : "noWinner";
-    }
-    return "ongoing";
-  };
+  const outcomeOf = (p) => roundOutcome(p.auction, p.round, p.record, user.id);
 
   const stats = useMemo(() => {
     const s = { total: participations.length, won: 0, ongoing: 0, lost: 0 };
@@ -295,7 +306,7 @@ export default function Account() {
             const m = meta[outcome];
             const StatusIcon = m.icon;
             return (
-              <div key={p.auction.id} className="rounded-2xl border border-border bg-card overflow-hidden flex flex-col sm:flex-row">
+              <div key={p.key} className="rounded-2xl border border-border bg-card overflow-hidden flex flex-col sm:flex-row">
                 <div className="sm:w-48 w-full h-40 sm:h-auto shrink-0 bg-muted overflow-hidden">
                   {p.auction.image_url ? (
                     <Image src={p.auction.image_url} alt={p.auction.title} className="w-full h-full" fittingType="fill" />
@@ -307,6 +318,9 @@ export default function Account() {
                   <div className="flex items-start justify-between gap-3">
                     <Link to="/auction/$id" params={{ id: p.auction.id }} className="font-heading text-lg font-semibold hover:underline">
                       {p.auction.title}
+                      {Number(p.auction.round || 1) > 1 && (
+                        <span className="ms-2 text-sm font-normal text-muted-foreground">· {t.account.roundLabel.replace("{n}", String(p.round))}</span>
+                      )}
                     </Link>
                     {outcome === "won" ? (
                       <WinnerBadge />
@@ -320,7 +334,9 @@ export default function Account() {
                   <div className="grid grid-cols-3 gap-4 text-sm">
                     <Field label={t.account.myBids} value={p.count} />
                     <Field label={t.account.highest} value={formatMoney(p.highest)} />
-                    <Field label={t.account.currentPrice} value={formatMoney((p.auction.current_price || 0))} />
+                    {p.past
+                      ? <Field label={t.account.finalPrice} value={formatMoney(Number(p.record?.final_price || 0))} />
+                      : <Field label={t.account.currentPrice} value={formatMoney((p.auction.current_price || 0))} />}
                   </div>
                   <Link to="/auction/$id" params={{ id: p.auction.id }} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline self-start mt-1">
                     {t.account.viewAuction}

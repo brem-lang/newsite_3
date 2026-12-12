@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Radio, Users, Gavel, Trophy, Square, Flame, Maximize2, Coins, Hash, Ban } from "lucide-react";
-import { cancelAuction, endedMessage } from "@/lib/auctionLifecycle";
+import { cancelAuction, cancelConfirm, endedMessage } from "@/lib/auctionLifecycle";
 import { base44 } from "@/api/base44Client";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminUserMap, adminLookups, warmAdmin } from "@/lib/queries/admin";
@@ -135,10 +135,11 @@ export default function AdminLive() {
   };
 
   const cancelNow = async (a) => {
-    if (!(await askConfirm({ title: format(t.admin.confirm.cancelTitle, { title: a.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true }))) return;
+    const reason = await askConfirm(cancelConfirm(t, a.title));
+    if (reason === false) return;
     setEnding(a.id);
     try {
-      await cancelAuction(a.id);
+      await cancelAuction(a.id, reason);
       toast.success(t.admin.lifecycle.cancelled);
       loadAuctions();
     } catch (e) {

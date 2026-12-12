@@ -30,6 +30,8 @@ export const bidKeys = {
   /** Every bid of one auction (not just the live round). */
   byAuctionAll: (auctionId) => ["bids", auctionId, "all"],
   mine: (userId) => ["bids", "mine", userId],
+  /** Results of past rounds the user bid in (under "mine", so it refreshes with it). */
+  myRounds: (userId) => ["bids", "mine", userId, "rounds"],
   summaryAll: () => ["bids", "summary"],
   summary: (viewer) => ["bids", "summary", viewerOf(viewer)],
   /** Newest bids across a set of live auctions (the /home activity feed). */

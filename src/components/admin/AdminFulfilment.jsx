@@ -200,7 +200,7 @@ export default function AdminFulfilment() {
                     <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{o.method === "shipping" ? t.fulfilment.methodShip : t.fulfilment.methodPickup}</td>
                     <td className="px-4 py-3 hidden md:table-cell text-muted-foreground">
                       {o.method === "shipping" ? (
-                        <span className="flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />{[o.address_name, o.address_line1, o.address_city, o.address_country].filter(Boolean).join(", ")}</span>
+                        <span className="flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />{[o.address_name, o.address_phone, o.address_line1, o.address_line2, o.address_city, o.address_state, o.address_country, o.address_zip].filter(Boolean).join(", ")}</span>
                       ) : (
                         <span>{o.pickup_notes || "—"}</span>
                       )}

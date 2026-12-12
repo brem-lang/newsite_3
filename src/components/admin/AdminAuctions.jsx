@@ -8,7 +8,7 @@ import { adminKeys } from "@/lib/queries/keys";
 import { logAdminAction } from "@/lib/adminAudit";
 import { useI18n } from "@/lib/i18n";
 import { formatDuration } from "@/lib/auction";
-import { adminStatus, allowedStatuses, actionFor, canDelete, runLifecycle, LifecycleConflict, cancelAuction, endedMessage } from "@/lib/auctionLifecycle";
+import { adminStatus, allowedStatuses, actionFor, canDelete, runLifecycle, LifecycleConflict, cancelAuction, cancelConfirm, endedMessage } from "@/lib/auctionLifecycle";
 import AuctionFormDialog from "@/components/admin/AuctionFormDialog";
 import AuctionBidsLog from "@/components/admin/AuctionBidsLog";
 import { Button } from "@/components/ui/button";
@@ -181,10 +181,11 @@ export default function AdminAuctions() {
    */
   /** Cancel an open or live auction: no winner, everyone refunded in full. */
   const cancelOne = async (auction) => {
-    if (!(await askConfirm({ title: format(t.admin.confirm.cancelTitle, { title: auction.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true }))) return;
+    const reason = await askConfirm(cancelConfirm(t, auction.title));
+    if (reason === false) return;
     setChangingId(auction.id);
     try {
-      await cancelAuction(auction.id);
+      await cancelAuction(auction.id, reason);
       toast.success(L.cancelled);
     } catch (e) {
       toast.error(e instanceof LifecycleConflict ? `${e.message} ${L.conflict}` : e.message || "Error");
@@ -200,14 +201,15 @@ export default function AdminAuctions() {
     const confirmFor = {
       startAuction: { title: format(t.admin.confirm.startTitle, { title: auction.title }), description: t.admin.confirm.startDesc, confirmLabel: t.admin.confirm.startLabel },
       closeAuction: { title: format(t.admin.confirm.closeTitle, { title: auction.title }), description: t.admin.confirm.closeDesc, confirmLabel: t.admin.confirm.closeLabel, destructive: true },
-      voidAuction: { title: format(t.admin.confirm.cancelTitle, { title: auction.title }), description: t.admin.confirm.cancelDesc, confirmLabel: t.admin.confirm.cancelLabel, destructive: true },
+      voidAuction: cancelConfirm(t, auction.title),
       relaunchAuction: { title: format(t.admin.confirm.relaunchTitle, { title: auction.title }), description: format(t.admin.confirm.relaunchDesc, { round: Number(auction.round || 1) + 1 }), confirmLabel: t.admin.confirm.relaunchLabel },
       archiveAuction: { title: format(t.admin.confirm.archiveTitle, { title: auction.title }), description: t.admin.confirm.archiveDesc, confirmLabel: t.admin.confirm.archiveLabel }
     }[action];
-    if (!(await askConfirm(confirmFor))) return;
+    const answer = await askConfirm(confirmFor);
+    if (answer === false) return;
     setChangingId(auction.id);
     try {
-      const result = await runLifecycle(action, auction.id);
+      const result = await runLifecycle(action, auction.id, action === "voidAuction" && typeof answer === "string" && answer ? { reason: answer } : {});
       const done = { startAuction: L.started, closeAuction: L.ended, voidAuction: L.cancelled, relaunchAuction: L.relaunched, archiveAuction: L.archivedDone }[action];
       toast.success(action === "closeAuction" ? endedMessage(t, result, done) : done);
     } catch (e) {

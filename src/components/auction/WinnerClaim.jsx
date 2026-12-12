@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { auctionQueries, useFulfilment } from "@/lib/queries/auctions";
+import { useMe } from "@/lib/queries/account";
 import { fulfilmentKeys } from "@/lib/queries/keys";
 import { Truck, PackageCheck, MapPin, Clock, CheckCircle2, Receipt } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -15,6 +16,23 @@ import { formatMoney } from "@/lib/currency";
 const SHIPPING_STEPS = ["pending", "shipped", "delivered", "confirmed"];
 const PICKUP_STEPS = ["pending", "ready", "collected", "confirmed"];
 const PICKUP_NOTES_MAX = 500;
+const EMPTY_ADDR = { name: "", phone: "", line1: "", line2: "", city: "", state: "", country: "", zip: "" };
+
+/** The shipping form's starting values, from the member's saved account details. */
+function addressFromProfile(p) {
+  if (!p) return EMPTY_ADDR;
+  const name = [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.full_name || "";
+  return {
+    name,
+    phone: p.phone || "",
+    line1: p.address_line1 || "",
+    line2: p.address_line2 || "",
+    city: p.address_city || "",
+    state: p.address_state || "",
+    country: p.address_country || "",
+    zip: p.address_zip || "",
+  };
+}
 
 export default function WinnerClaim({ auction, user }) {
   const { t } = useI18n();
@@ -24,7 +42,22 @@ export default function WinnerClaim({ auction, user }) {
   const { data: payment = null } = useQuery({ ...auctionQueries.winnerPayment(auction?.id), enabled: isWinner });
   const setF = (next) => qc.setQueryData(fulfilmentKeys.claim(auction.id, user.id), next);
   const [method, setMethod] = useState("shipping");
-  const [addr, setAddr] = useState({ name: "", phone: "", line1: "", line2: "", city: "", country: "", zip: "" });
+  const { data: me = null } = useMe(isWinner);
+  const [addr, setAddr] = useState(EMPTY_ADDR);
+  // Fill the form from the account once, when the profile arrives; the
+  // winner can still change anything (nothing is saved back to the account).
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !me) return;
+    prefilled.current = true;
+    setAddr((cur) => {
+      const from = addressFromProfile(me);
+      const next = { ...cur };
+      for (const k of Object.keys(next)) if (!next[k]) next[k] = from[k];
+      return next;
+    });
+  }, [me]);
+  const noSavedAddress = !!me && !me.address_line1 && !me.address_city;
   const [pickupNotes, setPickupNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -86,7 +119,7 @@ export default function WinnerClaim({ auction, user }) {
         {f.method === "shipping" && (f.address_line1 || f.address_city) && (
           <div className="flex items-start gap-2 text-sm text-muted-foreground">
             <MapPin className="w-4 h-4 mt-0.5 text-accent shrink-0" />
-            <span>{[f.address_name, f.address_line1, f.address_line2, f.address_city, f.address_country, f.address_zip].filter(Boolean).join(", ")}</span>
+            <span>{[f.address_name, f.address_line1, f.address_line2, f.address_city, f.address_state, f.address_country, f.address_zip].filter(Boolean).join(", ")}</span>
           </div>
         )}
         {f.method === "pickup" && f.pickup_notes && (
@@ -138,8 +171,10 @@ export default function WinnerClaim({ auction, user }) {
           <Input className={cn(inputCls, "col-span-2")} placeholder={t.fulfilment.line1} value={addr.line1} onChange={(e) => setAddr({ ...addr, line1: e.target.value })} />
           <Input className={cn(inputCls, "col-span-2")} placeholder={t.fulfilment.line2} value={addr.line2} onChange={(e) => setAddr({ ...addr, line2: e.target.value })} />
           <Input className={inputCls} placeholder={t.fulfilment.city} value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })} />
+          <Input className={inputCls} placeholder={t.fulfilment.state} value={addr.state} onChange={(e) => setAddr({ ...addr, state: e.target.value })} />
           <Input className={inputCls} placeholder={t.fulfilment.country} value={addr.country} onChange={(e) => setAddr({ ...addr, country: e.target.value })} />
-          <Input className={cn(inputCls, "col-span-2")} placeholder={t.fulfilment.zip} value={addr.zip} onChange={(e) => setAddr({ ...addr, zip: e.target.value })} />
+          <Input className={inputCls} placeholder={t.fulfilment.zip} value={addr.zip} onChange={(e) => setAddr({ ...addr, zip: e.target.value })} />
+          {noSavedAddress && <p className="col-span-2 text-[11px] text-muted-foreground">{t.fulfilment.prefillHint}</p>}
         </div>
       ) : (
         <div className="space-y-1.5">

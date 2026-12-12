@@ -322,7 +322,8 @@ export function yourBidText(t, value, symbol, auction) {
  */
 export function noWinnerReason(auction, bids = []) {
   if (!auction || auction.winner_id) return null;
-  if (auction.status === "voided" || auction.status === "voiding") return "cancelled";
+  const voided = voidKind(auction);
+  if (voided) return voided === "noWinner" ? "notEnough" : "cancelled";
   const round = Number(auction.round || 1);
   const mine = (bids || []).filter((b) => b.auction_id === auction.id && Number(b.round || 1) === round);
   if (!mine.length) return "noBids";
@@ -340,3 +341,59 @@ export const isPaidExtraNumber = (tx) =>
   tx?.type === "bid_credits" &&
   String(tx.notes || "").startsWith("bid:") &&
   !["pending", "failed", "cancelled"].includes(tx.status);
+
+/**
+ * A voided round, from the member's side:
+ *   "cancelled"  an admin cancelled it
+ *   "noWinner"   the minimum number of participants was not reached
+ * Everyone was refunded either way. null while the round is not voided.
+ */
+export function voidKind(auction) {
+  if (auction?.status !== "voided" && auction?.status !== "voiding") return null;
+  return auction.void_reason === "not_enough_participants" ? "noWinner" : "cancelled";
+}
+
+/** The status badge every auction card / page shows: { label, tone }. */
+export function statusBadgeOf(t, status, auction) {
+  const voided = voidKind(auction);
+  if (voided === "cancelled") return { label: t.auction.statusCancelled, tone: "cancelled" };
+  if (voided === "noWinner") return { label: t.auction.statusNoWinner, tone: "ended" };
+  if (status === "live") return { label: t.auction.statusLive, tone: "live" };
+  if (status === "open") return { label: t.auction.statusOpen, tone: "open" };
+  return { label: t.auction.statusEnded, tone: "ended" };
+}
+
+/** Tailwind classes for a badge tone from statusBadgeOf. */
+export const STATUS_TONE_CLS = {
+  live: "theme-badge-live-soft",
+  open: "theme-badge-open-soft",
+  ended: "bg-muted text-muted-foreground border-border",
+  cancelled: "bg-destructive/15 text-destructive border-destructive/30",
+};
+
+/** Ended, archived or voided (cancelled / no winner): nothing more happens in this round. */
+export function isFinished(auction) {
+  return effectiveStatus(auction) === "ended" || !!voidKind(auction);
+}
+
+/**
+ * A member's result in one round of an auction: "won" | "lost" | "noWinner" |
+ * "ongoing". A round before the auction's current one (it was relaunched)
+ * is over, whatever the auction's status now: its result comes from its
+ * auction_rounds row (`roundRecord`); a missing row reads as no winner.
+ */
+export function roundOutcome(auction, round, roundRecord, userId) {
+  const current = Number(auction?.round || 1);
+  if (Number(round || 1) < current) {
+    if (roundRecord?.outcome === "won" && roundRecord.winner_id) {
+      return roundRecord.winner_id === userId ? "won" : "lost";
+    }
+    return "noWinner";
+  }
+  if (voidKind(auction)) return "noWinner";
+  if (effectiveStatus(auction) === "ended") {
+    if (auction.winner_id) return auction.winner_id === userId ? "won" : "lost";
+    return "noWinner";
+  }
+  return "ongoing";
+}

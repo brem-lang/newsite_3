@@ -22,6 +22,7 @@ export const Route = createFileRoute("/_app/account")({
     await Promise.all([
       queryClient.ensureQueryData(accountQueries.me()),
       queryClient.ensureQueryData(bidQueries.mine(userId)),
+      queryClient.ensureQueryData(bidQueries.myRounds(userId)),
       queryClient.ensureQueryData(auctionQueries.list(userId)),
     ]);
   },

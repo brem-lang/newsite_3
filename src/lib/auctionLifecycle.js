@@ -51,8 +51,8 @@ export const canDelete = (a) => a?.status === "open" && !a?.start_time && Number
 export class LifecycleConflict extends Error {}
 
 /** Runs one lifecycle action. Throws LifecycleConflict on 409, Error otherwise. */
-export async function runLifecycle(action, auctionId) {
-  const res = await base44.functions.invoke(action, { auction_id: auctionId });
+export async function runLifecycle(action, auctionId, extra = {}) {
+  const res = await base44.functions.invoke(action, { ...extra, auction_id: auctionId });
   const error = res?.data?.error;
   if (res?.status === 409) throw new LifecycleConflict(error || "conflict");
   if (error || (res?.status || 200) >= 400) throw new Error(error || "Request failed");
@@ -60,7 +60,17 @@ export async function runLifecycle(action, auctionId) {
 }
 
 /** Admin cancel of an open or live auction: no winner, full refund of the round. */
-export const cancelAuction = (auctionId) => runLifecycle("voidAuction", auctionId);
+export const cancelAuction = (auctionId, reason = "") =>
+  runLifecycle("voidAuction", auctionId, typeof reason === "string" && reason ? { reason } : {});
+
+/** The cancel confirm, with the optional reason shown to participants. */
+export const cancelConfirm = (t, title) => ({
+  title: String(t.admin.confirm.cancelTitle || "").replace("{title}", title),
+  description: t.admin.confirm.cancelDesc,
+  confirmLabel: t.admin.confirm.cancelLabel,
+  destructive: true,
+  input: { label: t.admin.confirm.cancelReasonLabel, placeholder: t.admin.confirm.cancelReasonHint, maxLength: 300 },
+});
 
 /**
  * Toast text after "End now". Below the minimum the server ends the round
