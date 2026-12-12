@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight, Wallet as WalletIcon, Gavel } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money, formatMoney } from "@/lib/currency";
-import { effectiveStatus, timeRemaining, formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText, statusBadgeOf, STATUS_TONE_CLS } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { useNow } from "@/lib/useNow";
 import { Image } from "@/components/ui/image";
@@ -290,12 +290,9 @@ function MobileTile({ auction, yourBid, symbol, t, arrowCls }) {
   const { status, remaining, durationMinutes } = useAuctionCountdown(auction);
   const filled = auction.subscriber_ids?.length || 0;
   const pct = auction.max_subscribers ? Math.min(100, (filled / auction.max_subscribers) * 100) : 0;
-  const statusLabel = { open: t.auction.statusOpen, live: t.auction.statusLive, ended: t.auction.statusEnded }[status];
-  const badgeCls = status === "live"
-    ? "theme-badge-live-soft"
-    : status === "open"
-      ? "theme-badge-open-soft"
-      : "bg-muted text-muted-foreground border-border";
+  const badge = statusBadgeOf(t, status, auction);
+  const statusLabel = badge.label;
+  const badgeCls = STATUS_TONE_CLS[badge.tone];
 
   return (
     <Link
@@ -317,7 +314,7 @@ function MobileTile({ auction, yourBid, symbol, t, arrowCls }) {
         <h3 className="font-display font-bold text-sm text-foreground leading-snug line-clamp-2">{auction.title}</h3>
          <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
           <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5 text-accent" />{filled}/{auction.max_subscribers}</span>
-          <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-primary" />{status === "live" ? formatCountdownCompact(remaining, t) : status === "ended" ? t.auction.statusEnded : formatDuration(durationMinutes, t)}</span>
+          <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-primary" />{status === "live" ? formatCountdownCompact(remaining, t) : status === "open" ? formatDuration(durationMinutes, t) : statusLabel}</span>
         </div>
         {/* seats progress bar */}
         <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">

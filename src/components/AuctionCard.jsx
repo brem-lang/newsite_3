@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Users, Clock, ArrowRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money, formatMoney } from "@/lib/currency";
-import { formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText } from "@/lib/auction";
+import { formatCountdown, formatCountdownCompact, formatDuration, displayPrice, displayPriceKey, yourBidText, statusBadgeOf, STATUS_TONE_CLS } from "@/lib/auction";
 import { useAuctionCountdown } from "@/lib/useAuctionCountdown";
 import { Image } from "@/components/ui/image";
 import { cn } from "@/lib/utils";
@@ -18,14 +18,11 @@ export default function AuctionCard({ auction, yourBid }) {
   const { categoryById, brandById } = useAuctionTaxonomy();
   const category = auction.category_id ? categoryById.get(auction.category_id) : null;
   const brand = auction.brand_id ? brandById.get(auction.brand_id) : null;
-  const statusLabel = { open: t.auction.statusOpen, live: t.auction.statusLive, ended: t.auction.statusEnded }[status];
+  const badge = statusBadgeOf(t, status, auction);
+  const statusLabel = badge.label;
   const arrowCls = "";
 
-  const badgeCls = status === "live"
-    ? "theme-badge-live-soft"
-    : status === "open"
-      ? "theme-badge-open-soft"
-      : "bg-muted text-muted-foreground border-border";
+  const badgeCls = STATUS_TONE_CLS[badge.tone];
 
   return (
     <Link to="/auction/$id" params={{ id: auction.id }} className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_14px_32px_-24px_hsl(var(--accent)/0.45)] transition-all hover:-translate-y-1 hover:border-accent/45">
@@ -60,7 +57,7 @@ export default function AuctionCard({ auction, yourBid }) {
         </div>
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-accent" />{filled}/{auction.max_subscribers}</span>
-          <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-primary" />{status === "live" ? formatCountdownCompact(remaining, t) : status === "ended" ? t.auction.statusEnded : formatDuration(durationMinutes, t)}</span>
+          <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-primary" />{status === "live" ? formatCountdownCompact(remaining, t) : status === "open" ? formatDuration(durationMinutes, t) : statusLabel}</span>
         </div>
         <div className="mt-auto flex items-end justify-between pt-3 border-t border-border/60">
           <div>

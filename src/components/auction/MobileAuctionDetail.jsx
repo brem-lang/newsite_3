@@ -22,7 +22,8 @@ import { toast } from "sonner";
 import Leaderboard from "@/components/auction/Leaderboard";
 import SealedBidPanel from "@/components/auction/SealedBidPanel";
 import BidPaceMeter from "@/components/auction/BidPaceMeter";
-import { isClosestMode, startHint, validClosestAmount, maxOpenNumber, snapToStep, openNumbersQuota } from "@/lib/auction";
+import { isClosestMode, startHint, validClosestAmount, maxOpenNumber, snapToStep, openNumbersQuota, statusBadgeOf, voidKind } from "@/lib/auction";
+import VoidedNotice from "@/components/auction/VoidedNotice";
 import WinnerCelebration from "@/components/auction/WinnerCelebration";
 import WinnerClaim from "@/components/auction/WinnerClaim";
 import WinnerAnnouncement from "@/components/auction/WinnerAnnouncement";
@@ -95,7 +96,7 @@ function RoomCountdown({ auction, status, t }) {
     return (
       <div className="rounded-2xl border border-primary/35 bg-background/60 px-4 py-4 text-center">
         <p className="font-display text-xl font-extrabold text-primary">
-          {status === "ended" ? t.auction.statusEnded : t.auction.statusOpen}
+          {statusBadgeOf(t, status, auction).label}
         </p>
       </div>
     );
@@ -227,6 +228,9 @@ export default function MobileAuctionDetail({
   const closeBidSheet = () => { setBidOpen(false); setConfirmAmount(null); setPlaced(false); };
 
   const live = status === "live";
+  // A voided round (cancelled / no winner) is closed like an ended one.
+  const voided = voidKind(auction);
+  const closed = status === "ended" || !!voided;
   const sealed = sealedProp ?? isClosestMode(auction);
   const isWinner = status === "ended" && auction.winner_id === user?.id;
   const base = bidAmount || nextBid;
@@ -284,11 +288,13 @@ export default function MobileAuctionDetail({
               "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold",
               live
                 ? "theme-badge-live-soft"
-                : "border-border bg-card text-foreground"
+                : voided === "cancelled"
+                  ? "border-destructive/30 bg-destructive/15 text-destructive"
+                  : "border-border bg-card text-foreground"
             )}
           >
-            <span className={cn("h-2 w-2 rounded-full", live ? "bg-current animate-pulse" : "bg-muted-foreground")} />
-            {live ? t.street.live : status === "ended" ? t.auction.statusEnded : t.auction.statusOpen}
+            <span className={cn("h-2 w-2 rounded-full", live ? "bg-current animate-pulse" : voided === "cancelled" ? "bg-current" : "bg-muted-foreground")} />
+            {live ? t.street.live : statusBadgeOf(t, status, auction).label}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -377,7 +383,7 @@ export default function MobileAuctionDetail({
         )}
 
         <div className="mt-5 space-y-5">
-          {status !== "ended" && (
+          {!closed && (
           <section>
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-bold text-foreground" id="seats-label">{t.auction.seats}</span>
@@ -440,8 +446,9 @@ export default function MobileAuctionDetail({
           )}
 
           {/* Join CTA (or, before approval, why joining isn't possible yet) */}
-          {status !== "ended" && !subscribed && mustVerify && <VerificationNotice user={user} compact />}
-          {status !== "ended" && !subscribed && !mustVerify && (
+          <VoidedNotice auction={auction} />
+          {!closed && !subscribed && mustVerify && <VerificationNotice user={user} compact />}
+          {!closed && !subscribed && !mustVerify && (
             <div className="space-y-1.5">
               <Button onClick={onJoin} disabled={actionLoading} className="gold-button h-12 w-full rounded-xl text-[15px] font-bold shadow-md">
                 {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", formatMoney(auction.entry_fee))}

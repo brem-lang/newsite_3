@@ -15,10 +15,15 @@ const ConfirmContext = createContext(null);
  *
  *   const confirm = useConfirm();
  *   if (!(await confirm({ title, description, confirmLabel, destructive: true }))) return;
+ *
+ * With `input: { label, placeholder, maxLength }` it also shows an optional
+ * text box and resolves with its trimmed text ("" when left empty) instead of
+ * true; cancelling still resolves false.
  */
 export function ConfirmProvider({ children }) {
   const { t } = useI18n();
   const [options, setOptions] = useState(null);
+  const [text, setText] = useState("");
   const resolver = useRef(null);
 
   const settle = useCallback((result) => {
@@ -32,6 +37,7 @@ export function ConfirmProvider({ children }) {
     resolver.current?.(false);
     return new Promise((resolve) => {
       resolver.current = resolve;
+      setText("");
       setOptions(opts);
     });
   }, []);
@@ -49,12 +55,25 @@ export function ConfirmProvider({ children }) {
               <AlertDialogDescription>{options?.description ?? c.description}</AlertDialogDescription>
             )}
           </AlertDialogHeader>
+          {options?.input && (
+            <label className="block space-y-1.5 text-sm">
+              <span className="font-medium">{options.input.label}</span>
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={options.input.placeholder}
+                maxLength={options.input.maxLength}
+                rows={3}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </label>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => settle(false)}>
               {options?.cancelLabel || c.cancel}
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => settle(true)}
+              onClick={() => settle(options?.input ? text.trim() : true)}
               className={cn(options?.destructive && buttonVariants({ variant: "destructive" }))}
             >
               {options?.confirmLabel || c.confirm}

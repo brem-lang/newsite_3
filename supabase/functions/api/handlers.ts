@@ -352,11 +352,10 @@ async function activeParticipants(a: Row): Promise<number> {
   return Number(active || 0);
 }
 
+// Kept short so it fits the notification bell; the auction page shows the
+// full explanation (and the admin's note) from auctions.void_reason/void_note.
 const VOID_COPY: Record<string, { title: string; what: string }> = {
-  not_enough_participants: {
-    title: "No winner this round",
-    what: "did not reach the minimum number of participants, so there is no winner",
-  },
+  not_enough_participants: { title: "No winner this round", what: "had no winner" },
   cancelled_by_admin: { title: "Auction cancelled", what: "was cancelled" },
 };
 
@@ -379,9 +378,11 @@ async function voidRoundWithRefund(
     details?: Row;
   },
 ): Promise<Row | null> {
+  const reason = VOID_COPY[opts.reason] ? opts.reason : "cancelled_by_admin";
+  const note = String(opts.details?.["note"] ?? "").trim().slice(0, 300) || null;
   let claim = admin
     .from("auctions")
-    .update({ status: "voiding" })
+    .update({ status: "voiding", void_reason: reason, void_note: note, voided_at: new Date().toISOString() })
     .eq("id", a["id"])
     .in("status", opts.fromStatuses || ["live"]);
   if (opts.endTime) claim = claim.eq("end_time", opts.endTime);
@@ -392,12 +393,12 @@ async function voidRoundWithRefund(
     _auction_id: a["id"],
     _reason: opts.reason,
   });
-  const copy = VOID_COPY[opts.reason] || VOID_COPY.cancelled_by_admin;
+  const copy = VOID_COPY[reason];
   for (const uid of (a["subscriber_ids"] || []) as string[]) {
     await notify({
       user_id: uid,
       title: copy.title,
-      body: `"${a["title"]}" ${copy.what}. Your entry fee and every number fee (including cancelled numbers) were refunded to your wallet.`,
+      body: `"${a["title"]}" ${copy.what}. Your fees were refunded. Tap for details.`,
       type: "announcement",
       auction_id: a["id"],
     });
@@ -2216,6 +2217,9 @@ async function relaunchAuction(actor: Row, body: Payload) {
       round: round + 1,
       restart_count: 0,
       relaunch_count: Number(a["relaunch_count"] || 0) + 1,
+      void_reason: null,
+      void_note: null,
+      voided_at: null,
     })
     .eq("id", auctionId)
     .eq("status", a["status"])

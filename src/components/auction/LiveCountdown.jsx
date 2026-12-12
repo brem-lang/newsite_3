@@ -1,4 +1,4 @@
-import { effectiveStatus, formatCountdownRing, timeRemaining } from "@/lib/auction";
+import { effectiveStatus, formatCountdownRing, statusBadgeOf, timeRemaining, voidKind } from "@/lib/auction";
 import { useNow } from "@/lib/useNow";
 import { useI18n } from "@/lib/i18n";
 
@@ -17,7 +17,7 @@ export default function LiveCountdown({ auction, format = formatCountdownRing, f
   const status = effectiveStatus(auction);
   const live = status === "live";
   const now = useNow(live);
-  if (status === "ended") return t.auction.statusEnded;
+  if (status === "ended" || voidKind(auction)) return statusBadgeOf(t, status, auction).label;
   if (!live) return fallback;
   const left = timeRemaining(auction, now);
   return left > 0 ? format(left) : t.auction.newRound;

@@ -8,7 +8,8 @@ import { Users, Clock, TrendingUp, ArrowLeft, AlertTriangle, Trophy, Zap } from 
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { useCurrency, Money, formatMoney } from "@/lib/currency";
-import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, maxOpenNumber, closeQuota, startHint } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, isSubscribed, formatDuration, formatCountdown, isClosestMode, validClosestAmount, maxOpenNumber, closeQuota, startHint, statusBadgeOf, STATUS_TONE_CLS, voidKind } from "@/lib/auction";
+import VoidedNotice from "@/components/auction/VoidedNotice";
 import { useWallet } from "@/lib/useWallet";
 import { useNow, useRerenderAt } from "@/lib/useNow";
 import { Button } from "@/components/ui/button";
@@ -406,12 +407,11 @@ export default function AuctionDetail() {
     return null; // never show "no bids yet" before the bids are in
   }
 
-  const statusBadge = {
-    open: "theme-badge-open-soft",
-    live: "theme-badge-live-soft animate-pulse",
-    ended: "bg-muted text-muted-foreground border-border"
-  }[status];
-  const statusLabel = { open: t.auction.statusOpen, live: t.auction.statusLive, ended: t.auction.statusEnded }[status];
+  const badge = statusBadgeOf(t, status, auction);
+  const statusBadge = cn(STATUS_TONE_CLS[badge.tone], badge.tone === "live" && "animate-pulse");
+  const statusLabel = badge.label;
+  // A voided round (cancelled / no winner) is closed like an ended one.
+  const closed = status === "ended" || !!voidKind(auction);
 
   const joinDialog = (
     <JoinConfirmDialog
@@ -527,9 +527,11 @@ export default function AuctionDetail() {
           )}
 
 
-          {status !== "ended" && !subscribed && mustVerify && <VerificationNotice user={user} />}
+          <VoidedNotice auction={auction} />
 
-          {status !== "ended" && !subscribed && !mustVerify && (
+          {!closed && !subscribed && mustVerify && <VerificationNotice user={user} />}
+
+          {!closed && !subscribed && !mustVerify && (
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{t.auction.entryFee}</span>
