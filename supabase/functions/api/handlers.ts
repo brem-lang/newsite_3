@@ -1525,6 +1525,7 @@ async function claimFulfilment(user: Row, body: Payload) {
       address_line1: addr.line1,
       address_line2: addr.line2 || "",
       address_city: addr.city,
+      address_state: addr.state || "",
       address_country: addr.country || "",
       address_zip: addr.zip || "",
     });
