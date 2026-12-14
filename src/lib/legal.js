@@ -60,7 +60,7 @@ export const legalContent = {
           id: "refunds",
           heading: "5. Cancellations and refunds",
           body: [
-            "If a Closest to Price auction closes without a unique winning number, or if we cancel an auction, every participant receives a full refund of the entry fee and all number fees for that round, including fees for cancelled numbers.",
+            "Every participant receives a full refund of the entry fee and all fees paid for that round, including fees for cancelled numbers, if we cancel an auction, if too few players take part, if a Highest bid auction ends with no bids, or if a Closest to Price auction ends with no unique winning number or with no winner completing payment.",
             "Auction refunds are credited to your wallet and recorded in your transaction history.",
             "You can request a refund of an unused top-up from the wallet screen. We may ask you to confirm your identity first.",
             "Refunds are returned to the original payment method where possible, otherwise as wallet balance.",

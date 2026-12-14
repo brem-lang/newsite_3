@@ -42,7 +42,8 @@ export function actionFor(from, to) {
 /** Fields that cannot change while live (mirrors guard_auction_writes). */
 export const LOCKED_WHILE_LIVE = [
   "start_price", "bid_increment", "duration_minutes", "max_subscribers", "min_participants",
-  "entry_fee", "bid_fee", "extra_bid_price", "mode", "target_price", "bids_per_participant",
+  "entry_fee", "bid_fee", "extra_bid_price", "mode", "target_price", "market_price", "bids_per_participant",
+  "max_extra_numbers",
 ];
 
 /** Only never-run auctions can be deleted; anything else is archived. */

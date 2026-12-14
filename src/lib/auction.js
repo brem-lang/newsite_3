@@ -317,6 +317,8 @@ export function yourBidText(t, value, symbol, auction) {
  * the auction; only the auction's current round is counted):
  *   "cancelled"    auction was cancelled (voided), everyone refunded
  *   "allCancelled" numbers were placed but none was unique (Closest to Price), refunded
+ *   "unpaid"       there was a winner, but every winner offered was voided for
+ *                  not paying (Closest to Price: refunded)
  *   "noBids"       nobody placed a number / bid
  * Returns null while the auction has a winner.
  */
@@ -327,8 +329,14 @@ export function noWinnerReason(auction, bids = []) {
   const round = Number(auction.round || 1);
   const mine = (bids || []).filter((b) => b.auction_id === auction.id && Number(b.round || 1) === round);
   if (!mine.length) return "noBids";
-  if (isClosestMode(auction)) return "allCancelled";
-  return "noBids";
+  if (isClosestMode(auction)) {
+    // A valid number existed, so the round had a winner who was later voided.
+    const target = Number(auction.target_price || 0);
+    const valid = mine.some((b) => !b.burned && Number(b.amount) > 0 && (!target || Number(b.amount) < target));
+    return valid ? "unpaid" : "allCancelled";
+  }
+  // Highest bid: any bid makes a winner, so no winner here means it was voided.
+  return "unpaid";
 }
 
 /**

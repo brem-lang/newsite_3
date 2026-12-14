@@ -150,7 +150,7 @@ const translations = {
       noBids: "No bids yet",
       notSubscribed: "You haven't joined this auction.",
       subscribed: "You're in! Place your bids below.",
-      joinConfirm: { title: "Join for {fee}?", balance: "Wallet: {before} → {after} after the entry fee.", note: "The entry fee is refunded only if the auction is cancelled.", noteOpenNumbers: "If the auction is cancelled or ends with no winner, your entry fee and every extra number you paid for (including cancelled numbers) are refunded to your wallet.", confirm: "Pay {fee} and join" },
+      joinConfirm: { title: "Join for {fee}?", balance: "Wallet: {before} → {after} after the entry fee.", note: "The entry fee is refunded if the auction is cancelled or ends with no bids.", noteOpenNumbers: "If the auction is cancelled or ends with no winner, your entry fee and every extra number you paid for (including cancelled numbers) are refunded to your wallet.", confirm: "Pay {fee} and join" },
       insufficientBalance: "Insufficient wallet balance. Top up to join.",
       insufficientBidFunds: "Not enough wallet balance for this bid. Deposit at least",
       depositNow: "Deposit",
@@ -248,6 +248,7 @@ const translations = {
       noWinner: "No winner",
       noWinnerReason: {
         noBids: "No winner (no bids)",
+        unpaid: "No sale — no winner completed payment",
         allCancelled: "No winner — all numbers cancelled; participants refunded",
         cancelled: "Auction cancelled — participants refunded",
         notEnough: "No winner — not enough participants; participants refunded",

@@ -529,6 +529,29 @@ async function ensureAuctionState(a: Row): Promise<Row> {
 const isClosest = (a: Row) => a?.["mode"] === "closest";
 
 /**
+ * Pays back everything each player put into the current round (entry fee,
+ * per-number or per-bid fees, extra numbers or bids) and tells every player.
+ * Idempotent: refund_auction_round only pays what is still unrefunded.
+ */
+async function refundRound(a: Row, reason: string, message: string): Promise<Row> {
+  const { data: refund, error: refundError } = await admin.rpc("refund_auction_round", {
+    _auction_id: a["id"],
+    _reason: reason,
+  });
+  const res = (refund as Row) ?? { ok: false, error: refundError?.message || "refund_failed" };
+  for (const uid of (a["subscriber_ids"] || []) as string[]) {
+    await notify({
+      user_id: uid,
+      title: "No winner this round",
+      body: message,
+      type: "announcement",
+      auction_id: a["id"],
+    });
+  }
+  return res;
+}
+
+/**
  * Escrow: money committed by a live bid is only ever RESERVED, never debited.
  * When a round closes, every hold is released except the winner's, which stays
  * reserved for the payment retry window and is freed automatically afterwards.
@@ -695,24 +718,18 @@ async function settleAuction(a: Row, source: Source = "system", actor: Row = nul
 
   await mustWrite(admin.from("auctions").update(patch).eq("id", a["id"]));
 
-  // Closest to Price with no unique number: everyone gets back everything they paid
-  // into this round (entry fee, extra numbers, cancelled numbers). Idempotent.
+  // No winner, in either mode (Closest to Price: no unique number; Highest bid:
+  // no bids): everyone gets back everything they paid into this round (entry
+  // fee, extra numbers or bids, cancelled numbers). Idempotent.
   let noWinnerRefund: Row = null;
-  if (isClosest(a) && !winnerId) {
-    const { data: refund, error: refundError } = await admin.rpc("refund_auction_round", {
-      _auction_id: a["id"],
-      _reason: "no_winner",
-    });
-    noWinnerRefund = refund ?? { ok: false, error: refundError?.message || "refund_failed" };
-    for (const uid of (a["subscriber_ids"] || []) as string[]) {
-      await notify({
-        user_id: uid,
-        title: "No winner this round",
-        body: `"${a["title"]}" ended without a unique number, so there is no winner. Your entry fee and every number fee were refunded to your wallet.`,
-        type: "announcement",
-        auction_id: a["id"],
-      });
-    }
+  if (!winnerId) {
+    noWinnerRefund = await refundRound(
+      a,
+      "no_winner",
+      isClosest(a)
+        ? `"${a["title"]}" ended without a unique number, so there is no winner. Your entry fee and every number fee were refunded to your wallet.`
+        : `"${a["title"]}" ended without any bids, so there is no winner. Your entry fee and any fees you paid were refunded to your wallet.`,
+    );
   }
 
   // Escrow settlement: losers are freed at once, the winner's funds stay
@@ -2462,8 +2479,32 @@ async function voidWin(actor: Row, body: Payload) {
     patch["winner_notified"] = false;
   }
   await mustWrite(admin.from("auctions").update(patch).eq("id", a["id"]));
+
+  // Every offer voided, nobody left: the round has no winner after all. Fix the
+  // round history (it said "won", which made refund_wallet_charge refuse every
+  // refund request for this round) and, for Closest to Price, refund everyone
+  // in full like a round with no unique number. Only for the auction's current
+  // round: refund_auction_round always works on that one.
+  let refund: Row = null;
+  const round = Number(p["round"] || 1);
+  if (!runnerUp && round === Number(a["round"] || 1)) {
+    await admin
+      .from("auction_rounds")
+      .update({ outcome: "no_winner", winner_id: null, winner_name: null, payment_id: null })
+      .eq("auction_id", a["id"])
+      .eq("round", round)
+      .eq("outcome", "won");
+    if (isClosest(a)) {
+      refund = await refundRound(
+        a,
+        "all_winners_voided",
+        `"${a["title"]}" ended without a sale: no winner completed payment. Your entry fee and every number fee were refunded to your wallet.`,
+      );
+    }
+  }
+
   await logAdminAction(actor, "winner_payment_void", "winner_payment", String(p["id"]), String(runnerUp?.userId || "no_runner_up"));
-  return ok({ promoted: runnerUp?.userId || null, amount: runnerUp?.amount ?? null });
+  return ok({ promoted: runnerUp?.userId || null, amount: runnerUp?.amount ?? null, ...(refund ? { refund } : {}) });
 }
 
 /**
