@@ -8,7 +8,7 @@ import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
-import { hoursToMinutes, minutesToHours, formatDuration } from "@/lib/auction";
+import { hoursToMinutes, minutesToHours, formatDuration, NUMBER_STEP } from "@/lib/auction";
 import { CURRENCY_SYMBOL, formatMoney } from "@/lib/currency";
 import ImagePicker, { isAllowedImageUrl } from "@/components/admin/ImagePicker";
 import { useDiscardGuard, useConfirm } from "@/components/admin/ConfirmDialog";
@@ -311,8 +311,10 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
   // just means a shorter round, not a broken auction.
   const poolIssues = [];
   if (form.mode === "closest") {
-    const stepCents = Math.round((Number(form.bid_increment) || 0) * 100);
-    const targetCents = Math.round((Number(form.target_price) || 0) * 100);
+    // Numbers are any cent from 0.01 up to 1¢ below the selling price; the bid
+    // increment is a Highest bid setting and never changes this pool.
+    const stepCents = Math.round(NUMBER_STEP * 100);
+    const targetCents = Math.max(0, Math.round((Number(form.target_price) || 0) * 100) - 1);
     const seats = Math.max(1, Number(form.max_subscribers) || 1);
     const slots = stepCents > 0 && targetCents > 0 ? Math.floor(targetCents / stepCents) : 0;
     const totalBids = seats * quota;
@@ -409,8 +411,14 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                 <Input type="number" min="0" step="0.01" value={form.other_cost} onChange={(e) => set("other_cost", e.target.value)} />
               </Field>
               <fieldset disabled={live} className="contents">
-              <Field label={t.admin.fields.startPrice}><Input type="number" min="0" step="0.01" value={form.start_price} onChange={(e) => set("start_price", e.target.value)} /></Field>
-              <Field label={t.admin.fields.bidIncrement}><Input type="number" min="0.01" step="0.01" value={form.bid_increment} onChange={(e) => set("bid_increment", e.target.value)} /></Field>
+              {/* Highest bid only: Closest to Price numbers are any cent below the
+                  selling price, so a start price and increment mean nothing there. */}
+              {form.mode !== "closest" && (
+                <>
+                  <Field label={t.admin.fields.startPrice}><Input type="number" min="0" step="0.01" value={form.start_price} onChange={(e) => set("start_price", e.target.value)} /></Field>
+                  <Field label={t.admin.fields.bidIncrement}><Input type="number" min="0.01" step="0.01" value={form.bid_increment} onChange={(e) => set("bid_increment", e.target.value)} /></Field>
+                </>
+              )}
               <Field label={t.admin.fields.durationMinutes}><Input type="number" min="0.25" step="any" value={form.duration_hours} onChange={(e) => set("duration_hours", e.target.value)} /></Field>
               </fieldset>
               <Field label={t.admin.fields.scheduledStart}>
@@ -457,7 +465,7 @@ export default function AuctionFormDialog({ auction, open, onOpenChange, onSaved
                   <Input type="number" min="0" step="1" value={form.max_extra_numbers} onChange={(e) => set("max_extra_numbers", e.target.value)} />
                 </Field>
                 <p className="rounded-md bg-info/10 px-2 py-1.5 text-[11px] text-info sm:col-span-2">
-                  {fmt(t.admin.fields.onSummary || "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Lowest unique number wins.", {
+                  {fmt(t.admin.fields.onSummary || "Each player: {free} free + up to {extra} extra at {price} = max {total} numbers. Valid numbers: {min} to {max}. Highest unique number wins and pays the selling price.", {
                     free: onFree,
                     extra: onExtraMax,
                     price: formatMoney(onExtraPrice),
