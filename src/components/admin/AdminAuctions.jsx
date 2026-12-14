@@ -316,8 +316,8 @@ export default function AdminAuctions() {
                 <th className="text-start font-medium px-4 py-3">{t.admin.fields.title}</th>
                 <th className="text-center font-medium px-4 py-3">{t.admin.home}</th>
                 <th className="text-start font-medium px-4 py-3">{t.admin.fields.status}</th>
-                <th className="text-start font-medium px-4 py-3 hidden sm:table-cell">{t.admin.fields.startPrice}</th>
-                <th className="text-start font-medium px-4 py-3">{t.auction.currentPrice}</th>
+                <th className="text-start font-medium px-4 py-3 hidden sm:table-cell">{t.admin.revenue?.productCost || "Product cost"}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.fields?.targetPrice || "Selling price"}</th>
                 <th className="text-start font-medium px-4 py-3 hidden sm:table-cell">{t.admin.subs}</th>
                 <th className="text-start font-medium px-4 py-3 hidden md:table-cell">{t.admin.fields?.bidsPerParticipant || "Numbers/user"}</th>
                 <th className="text-start font-medium px-4 py-3 hidden md:table-cell">{t.auction.duration}</th>
@@ -421,8 +421,9 @@ export default function AdminAuctions() {
                         ))}
                       </SelectField>
                     </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">{formatMoney(a.start_price)}</td>
-                    <td className="px-4 py-3 font-semibold">{formatMoney(a.current_price)}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">{formatMoney(Number(a.cost_price || 0))}</td>
+                    {/* Closest to Price sells at the admin-set price; highest bid at the top bid. */}
+                    <td className="px-4 py-3 font-semibold">{formatMoney(Number((a.mode === "closest" ? a.target_price : a.current_price) || 0))}</td>
                     <td className="px-4 py-3 hidden sm:table-cell text-muted-foreground">{filled}/{a.max_subscribers}</td>
                     <td className="px-4 py-3 hidden md:table-cell text-muted-foreground">
                       {a.mode === "closest" ? (
@@ -759,7 +760,7 @@ function EndedAuctions({ statuses, users: knownUsers, t, onEdit, onTransition, b
                   <Cell icon={Trophy} label={t.admin.results?.winner || "Winner"} value={winnerName} />
                   <Cell label={t.admin.results?.winningBid || "Winning price"} value={money(a.current_price)} />
                   <Cell icon={Users} label={t.admin.subs} value={`${seats}/${a.min_participants ?? a.max_subscribers}`} />
-                  <Cell label={t.admin.fields.startPrice} value={money(a.start_price)} />
+                  <Cell label={t.admin.revenue?.productCost || "Product cost"} value={money(a.cost_price)} />
                   <Cell label={t.auction.duration} value={formatDuration(a.duration_minutes, t)} />
                   <Cell label={labels.entryFees} value={money(r.entry)} />
                   <Cell label={labels.bidFees} value={money(r.bidRev)} />
