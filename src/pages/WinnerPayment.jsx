@@ -8,7 +8,6 @@ import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 import { formatMoney } from "@/lib/currency";
-import { trackOnce } from "@/lib/metaPixel";
 /**
  * Winner payment link: the winner is never charged from their wallet, so this
  * page shows what is owed and how to settle it manually with the team.
@@ -24,18 +23,6 @@ export default function WinnerPayment() {
   // but wait for the team's payment instructions.
   const { user } = useAuth();
   const { data: fulfilment = null } = useFulfilment(state.auction?.id, user?.id, !!state.auction?.id && !!user?.id);
-
-  // Meta Pixel: the team marks the payment paid; count it once, the first time
-  // the winner opens the link after that.
-  const paidPayment = data?.payment?.status === "paid" ? data.payment : null;
-  React.useEffect(() => {
-    if (!paidPayment) return;
-    trackOnce(`winner:${paidPayment.id || token}`, "Purchase", {
-      value: Number(paidPayment.amount || 0),
-      currency: "USD",
-      content_ids: data?.auction?.id ? [data.auction.id] : undefined,
-    });
-  }, [paidPayment?.id, token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The route loader waits for the payment (success or error) first.
   if (isPending) return null;

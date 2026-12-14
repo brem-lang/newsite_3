@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { auctionKeys, bidKeys, chatKeys, fulfilmentKeys, walletKeys } from "./keys";
-import { trackCustom } from "@/lib/metaPixel";
 
 export const BID_PAGE = 50;
 const RECENT_BIDS = 20;
@@ -480,7 +479,6 @@ export function useAuctionActions(auctionId, userId) {
     mutationFn: () => base44.functions.invoke("joinAuction", { auction_id: auctionId }),
     onSuccess: (res) => {
       if (!ok(res)) return;
-      trackCustom("JoinAuction", { content_ids: [auctionId] });
       refreshWallet();
       refreshRoom();
       // The chat was unreadable before joining (participants only), so drop
@@ -495,7 +493,6 @@ export function useAuctionActions(auctionId, userId) {
     mutationFn: (body) => base44.functions.invoke("placeBid", { auction_id: auctionId, ...body }),
     onSuccess: (res) => {
       if (!ok(res)) return;
-      trackCustom("PlaceBid", { content_ids: [auctionId] });
       refreshRoom();
       refreshBidState();
       qc.invalidateQueries({ queryKey: bidKeys.summaryAll() });

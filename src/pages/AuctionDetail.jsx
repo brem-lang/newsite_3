@@ -33,7 +33,6 @@ import WinnerAnnouncement, { ParticipantQuota } from "@/components/auction/Winne
 import AuctionTimeline from "@/components/auction/AuctionTimeline";
 import MobileAuctionDetail from "@/components/auction/MobileAuctionDetail";
 import JoinConfirmDialog from "@/components/auction/JoinConfirmDialog";
-import { track } from "@/lib/metaPixel";
 
 const route = getRouteApi("/_app/auction/$id");
 
@@ -65,17 +64,6 @@ export default function AuctionDetail() {
   const [outbid, setOutbid] = useState(false);
   const [joinConfirm, setJoinConfirm] = useState(false);
   const prevHighest = useRef(null);
-
-  // Meta Pixel: one ViewContent per auction opened (not per live refresh).
-  const auctionLoaded = !!auction?.id;
-  useEffect(() => {
-    if (!auctionLoaded) return;
-    track("ViewContent", {
-      content_ids: [id],
-      content_type: "product",
-      content_name: auction?.title || undefined,
-    });
-  }, [id, auctionLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoGuard = useRef(null);
   const pendingBidKey = useRef(null);
   const hittingBid = useRef(false);

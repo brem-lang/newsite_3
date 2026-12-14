@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { track, trackOnce } from "@/lib/metaPixel";
 import RefundRequestDialog from "@/components/wallet/RefundRequestDialog";
 import RefundRequestsList from "@/components/wallet/RefundRequestsList";
 import BidSpendSummary from "@/components/wallet/BidSpendSummary";
@@ -78,8 +77,6 @@ export default function Wallet() {
         const res = await base44.functions.invoke("topup", { action: "confirm", session_id: sessionId, method_id: methodId });
         if (res.data?.status === "confirmed") {
           toast.success(t.wallet.confirmedMsg);
-          // Keyed on the Stripe session, so a reload of the return URL is not a second purchase.
-          trackOnce(`topup:${sessionId}`, "Purchase", { value: Number(res.data.amount) || 0, currency: "USD" });
           refresh();
         } else if (res.data?.status === "unpaid") {
           toast.error(t.wallet.failed || "Payment not completed");
@@ -151,7 +148,6 @@ export default function Wallet() {
     if (problem) { toast.error(problem); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
     setSubmitting(true);
-    track("InitiateCheckout", { currency: "USD" }, requestId);
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
@@ -175,7 +171,6 @@ export default function Wallet() {
         setRequestId(newRequestId());
       } else if (data.status === "confirmed") {
         toast.success(t.wallet.confirmedMsg);
-        track("Purchase", { value: Number(data.amount) || 0, currency: "USD" }, data.reference_code || requestId);
       }
       refresh();
     } catch (e) {
