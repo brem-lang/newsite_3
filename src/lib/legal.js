@@ -2,7 +2,7 @@
 // Plain data so both the mobile (native-style) and desktop layouts render
 // the same sections.
 
-export const LEGAL_UPDATED = "2026-09-08";
+export const LEGAL_UPDATED = "2026-12-14";
 
 export const legalContent = {
   terms: {
@@ -111,6 +111,7 @@ export const legalContent = {
             "Account details you give us: first and last name, email address, phone number and country.",
             "Activity created by using the app: auctions you join, bids you place, wallet transactions, notifications and support messages.",
             "Technical data: device type, browser, language, approximate country from your IP address, and log records used to detect abuse.",
+            "Advertising and measurement data: we use the Meta Pixel, which records the pages you visit and actions such as signing up, viewing an auction, joining, bidding and topping up your wallet, together with cookies and device identifiers.",
           ],
         },
         {
@@ -138,7 +139,8 @@ export const legalContent = {
           body: [
             "Service providers who host the platform, send email and process card payments, strictly to perform those services for us.",
             "Authorities, where we are required to by law or to protect our rights.",
-            "We do not sell your personal data and we do not share it for third-party advertising.",
+            "Meta Platforms, through the Meta Pixel, to measure how well our ads work and to show our ads to people who may be interested. Meta receives the browsing and activity data described in section 1, but not your name, email address, phone number or wallet balance. Meta handles this data under its own privacy policy, and you can manage ad preferences in your Facebook or Instagram settings or by using a browser that blocks third-party tracking.",
+            "We do not sell your personal data.",
           ],
         },
         {

@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/metaPixel";
 
 const NO_METHODS = [];
 
@@ -87,6 +88,8 @@ export default function Deposit() {
     if (problem) { toast.error(problem); setStep(1); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
     setSubmitting(true);
+    // Before the call: a live gateway leaves the page as soon as it answers.
+    track("InitiateCheckout", { value: Number(quote.usd) || 0, currency: "USD" }, requestId);
     try {
       const res = await base44.functions.invoke("topup", {
         action: "init",
@@ -115,7 +118,10 @@ export default function Deposit() {
       });
       setStep(4);
       refresh();
-      if (data.status === "confirmed") toast.success(t.wallet.confirmedMsg);
+      if (data.status === "confirmed") {
+        toast.success(t.wallet.confirmedMsg);
+        track("Purchase", { value: Number(data.amount ?? quote.usd) || 0, currency: "USD" }, data.reference_code || requestId);
+      }
       else toast.success(t.wallet.pendingMsg);
     } catch (e) {
       toast.error(e.message || "Error");

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { UserPlus, Mail, Lock, Loader2, User, Globe, Phone } from "lucide-react";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import AuthLayout from "@/components/AuthLayout";
+import { trackOnNextPage } from "@/lib/metaPixel";
 import { toast } from "@/components/ui/use-toast";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
@@ -97,6 +98,7 @@ export default function Register() {
       // Signups are confirmed instantly, so a session comes back right away:
       // go straight into the app instead of asking for a verification code.
       if (result?.session) {
+        trackOnNextPage("CompleteRegistration", { status: true });
         window.location.href = postLoginDest();
         return;
       }
@@ -119,6 +121,7 @@ export default function Register() {
       if (result?.access_token) {
         base44.auth.setToken(result.access_token);
       }
+      trackOnNextPage("CompleteRegistration", { status: true });
       window.location.href = postLoginDest();
     } catch (err) {
       setError(err.message || t.authp.invalidCode);

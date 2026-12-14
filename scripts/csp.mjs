@@ -38,15 +38,17 @@ for (const m of html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/
 const policy = [
   "default-src 'self'",
   // Cloudflare injects its Web Analytics beacon into every page it proxies.
-  `script-src 'self' ${hashes.join(" ")} https://static.cloudflareinsights.com`,
+  // connect.facebook.net: the Meta Pixel (src/lib/metaPixel.js).
+  `script-src 'self' ${hashes.join(" ")} https://static.cloudflareinsights.com https://connect.facebook.net`,
   // Radix, sonner and React style props inject inline styles.
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   // Auction and brand images are URLs pasted by admins, from any https host.
   "img-src 'self' data: blob: https:",
   // Supabase API + realtime, the country lookups (src/lib/countries.js,
-  // src/lib/useSignupGeo.js) and the Cloudflare beacon's reports.
-  `connect-src 'self' ${apiOrigin} ${realtimeOrigin} https://ipapi.co https://ipwho.is https://get.geojs.io https://cloudflareinsights.com`,
+  // src/lib/useSignupGeo.js), the Cloudflare beacon's reports and the Meta
+  // Pixel's event reports.
+  `connect-src 'self' ${apiOrigin} ${realtimeOrigin} https://ipapi.co https://ipwho.is https://get.geojs.io https://cloudflareinsights.com https://www.facebook.com https://connect.facebook.net`,
   "manifest-src 'self'",
   "worker-src 'self' blob:",
   "frame-src 'none'",
