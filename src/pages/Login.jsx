@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogIn, Mail, Lock, Loader2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
+import VerifyEmail, { RESEND_COOLDOWN, resendWait } from "@/components/auth/VerifyEmail";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
 
@@ -14,11 +15,25 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Set when the password was right but the email was never confirmed.
+  const [verify, setVerify] = useState(null);
   // Post-login destination (e.g. the MCP OAuth consent page sends users here
   // with returnTo so the grant flow can resume). Same-origin paths only.
   const { t } = useI18n();
   const returnTo = postLoginDest();
   const router = useRouter();
+
+  // Supabase only answers "email_not_confirmed" when the password is right.
+  // Send a fresh code and move to the code screen instead of a dead end.
+  const startVerification = async () => {
+    try {
+      await base44.auth.resendOtp(email);
+      setVerify({ email, wait: RESEND_COOLDOWN, error: "" });
+    } catch (err) {
+      const wait = resendWait(err);
+      setVerify({ email, wait, error: wait > 0 ? "" : err.message || t.authp.resendFailed });
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,11 +52,16 @@ export default function Login() {
       // returnTo is a validated same-origin path that may carry its own query.
       router.history.replace(returnTo);
     } catch (err) {
-      setError(err.message || t.authp.invalidCreds);
+      if (err?.code === "email_not_confirmed") await startVerification();
+      else setError(err.message || t.authp.invalidCreds);
     } finally {
       setLoading(false);
     }
   };
+
+  if (verify) {
+    return <VerifyEmail email={verify.email} initialWait={verify.wait} initialError={verify.error} />;
+  }
 
   return (
     <AuthLayout

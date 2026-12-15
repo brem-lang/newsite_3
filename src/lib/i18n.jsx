@@ -544,7 +544,7 @@ const translations = {
       resendIn: "Resend in {s}s",
       codeSent: "Code sent",
       codeSentDesc: "Check your email for the new code. Not there? Look in your Spam or Junk folder.",
-      checkSpam: "Can't find the email? Check your Spam or Junk folder. It comes from no-reply@bidkita.ph. Mark it as \"Not spam\" so future emails reach your inbox.",
+      checkSpam: "Can't find the email? Check your Spam or Junk folder. It comes from no-reply@bidkita.com. Mark it as \"Not spam\" so future emails reach your inbox.",
       resendFailed: "Failed to resend code",
       forgotTitle: "Reset password",
       forgotSubtitle: "We'll send you a link to reset it",

@@ -5,17 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, Mail, Lock, Loader2, User, Globe, Phone } from "lucide-react";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import AuthLayout from "@/components/AuthLayout";
+import VerifyEmail from "@/components/auth/VerifyEmail";
 import { trackRegistrationOnNextPage } from "@/lib/metaPixel";
-import { toast } from "@/components/ui/use-toast";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
 import { countryList, countryName, detectCountryFromIp, dialCode, dialCodeList } from "@/lib/countries";
 import SelectField from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
-
-const RESEND_COOLDOWN = 60;
 
 export default function Register() {
   const { t, lang } = useI18n();
@@ -31,17 +28,6 @@ export default function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showOtp, setShowOtp] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  // Seconds until "Resend" is allowed again. Supabase refuses a new email
-  // within 60s of the last one, so the button waits the same amount.
-  const [resendIn, setResendIn] = useState(0);
-  const [resending, setResending] = useState(false);
-
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const id = setTimeout(() => setResendIn((s) => s - 1), 1000);
-    return () => clearTimeout(id);
-  }, [resendIn]);
 
   const countries = useMemo(() => countryList(lang), [lang]);
   const dials = useMemo(() => dialCodeList(lang), [lang]);
@@ -103,8 +89,6 @@ export default function Register() {
         return;
       }
       setShowOtp(true);
-      setResendIn(RESEND_COOLDOWN);
-
     } catch (err) {
       setError(err.message || t.authp.registerFailed);
     } finally {
@@ -112,107 +96,7 @@ export default function Register() {
     }
   };
 
-
-  const handleVerify = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const result = await base44.auth.verifyOtp({ email, otpCode });
-      if (result?.access_token) {
-        base44.auth.setToken(result.access_token);
-      }
-      trackRegistrationOnNextPage();
-      window.location.href = postLoginDest();
-    } catch (err) {
-      setError(err.message || t.authp.invalidCode);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    if (resendIn > 0 || resending) return;
-    setError("");
-    setResending(true);
-    try {
-      await base44.auth.resendOtp(email);
-      setResendIn(RESEND_COOLDOWN);
-      toast({
-        title: t.authp.codeSent,
-        description: t.authp.codeSentDesc,
-      });
-    } catch (err) {
-      // "For security purposes, you can only request this after N seconds."
-      const wait = Number(/after (\d+) seconds?/i.exec(err?.message || "")?.[1]);
-      if (wait > 0) setResendIn(wait);
-      else setError(err.message || t.authp.resendFailed);
-    } finally {
-      setResending(false);
-    }
-  };
-
-  if (showOtp) {
-    return (
-      <AuthLayout
-        icon={Mail}
-        title={t.authp.verifyTitle}
-        subtitle={t.authp.verifySubtitle.replace("{email}", email)}
-      >
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
-            {error}
-          </div>
-        )}
-        <div className="flex justify-center mb-6">
-          <InputOTP
-            maxLength={6}
-            value={otpCode}
-            onChange={setOtpCode}
-            autoFocus
-            autoComplete="one-time-code"
-          >
-            <InputOTPGroup>
-              <InputOTPSlot index={0} />
-              <InputOTPSlot index={1} />
-              <InputOTPSlot index={2} />
-              <InputOTPSlot index={3} />
-              <InputOTPSlot index={4} />
-              <InputOTPSlot index={5} />
-            </InputOTPGroup>
-          </InputOTP>
-        </div>
-        <p className="mb-6 rounded-lg border border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
-          {t.authp.checkSpam}
-        </p>
-        <Button
-          className="w-full h-12 gold-button text-base font-bold"
-          onClick={handleVerify}
-          disabled={loading || otpCode.length < 6}
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              {t.authp.verifying}
-            </>
-          ) : (
-            t.authp.verifyBtn
-          )}
-        </Button>
-        <p className="text-center text-sm text-muted-foreground mt-4">
-          {t.authp.noCode}{" "}
-          <Button
-            variant="link"
-            size="sm"
-            onClick={handleResend}
-            disabled={resendIn > 0 || resending}
-            className="h-auto p-0 align-baseline tabular-nums"
-          >
-            {resendIn > 0 ? t.authp.resendIn.replace("{s}", resendIn) : t.authp.resend}
-          </Button>
-        </p>
-      </AuthLayout>
-    );
-  }
+  if (showOtp) return <VerifyEmail email={email} />;
 
   return (
     <AuthLayout
