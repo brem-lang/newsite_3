@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  KeyRound, MailPlus, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Search, ShieldCheck, ShieldOff, Trash2, UserPlus, Users,
+  KeyRound, MailPlus, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Search, ShieldCheck, ShieldOff, Trash2, UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
@@ -150,11 +150,7 @@ export default function AdminStaff() {
 
   return (
     <div className="space-y-6 admin-fill">
-      <div className="admin-page-header flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><Users className="w-6 h-6" />{s.title}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{s.subtitle}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <Button onClick={() => setInvite({ email: "", role: "" })} className="gap-2"><UserPlus className="w-4 h-4" />{s.invite}</Button>
       </div>
 

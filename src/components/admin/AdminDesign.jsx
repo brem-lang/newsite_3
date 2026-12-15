@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Palette, Check, RotateCcw, Trash2, Sparkles, Undo2, X, Eraser } from "lucide-react";
+import { Check, RotateCcw, Trash2, Sparkles, Undo2, X, Eraser } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/admin/ConfirmDialog";
 import { useI18n } from "@/lib/i18n";
@@ -314,13 +314,7 @@ export default function AdminDesign() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="font-display text-xl font-semibold flex items-center gap-2">
-            <Palette className="w-5 h-5" /> {d.title}
-          </h2>
-          <p className="text-sm text-muted-foreground mt-1 max-w-2xl">{d.subtitle}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <span
           className={`px-2.5 py-1 rounded-full text-xs font-bold ${
             hasDraft ? "bg-warning/15 text-warning" : "bg-success/15 text-success"

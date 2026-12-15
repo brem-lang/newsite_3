@@ -269,14 +269,8 @@ export default function AdminRevenue() {
 
   return (
     <div className="space-y-5">
-      <div className="admin-page-header flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-semibold">{L.title || "Revenue"}</h2>
-          <p className="text-sm text-muted-foreground">
-            {L.subtitle || "Income, cost and profit for every auction."}
-            {refreshedAt && <span className="ms-1 opacity-70">· {formatDateTime(refreshedAt)}</span>}
-          </p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
+        {refreshedAt && <span className="text-xs text-muted-foreground">{formatDateTime(refreshedAt)}</span>}
         <div className="flex items-center gap-2">
           <div className="flex rounded-xl border border-border overflow-hidden">
             {RANGES.map((r) => (

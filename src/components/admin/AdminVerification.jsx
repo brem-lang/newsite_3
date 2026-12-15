@@ -87,11 +87,6 @@ export default function AdminVerification() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><UserCheck className="w-6 h-6" />{t.admin.verification.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.verification.subtitle}</p>
-      </div>
-
       <div className="grid grid-cols-3 gap-3">
         <Stat label={t.admin.verification.status.pending} value={stats.pending} cls="text-warning" />
         <Stat label={t.admin.verification.status.verified} value={stats.verified} cls="text-success" />

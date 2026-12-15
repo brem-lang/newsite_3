@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Mail, MessageCircle, Bell, Send, Users } from "lucide-react";
+import { Mail, MessageCircle, Bell, Users } from "lucide-react";
 import { useAdminUsers, useAdminAuctions, adminLookups, warmAdmin } from "@/lib/queries/admin";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -74,11 +74,6 @@ export default function AdminBroadcast() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><Send className="w-6 h-6" />{t.admin.broadcast.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.broadcast.subtitle}</p>
-      </div>
-
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
           <div className="rounded-2xl border border-border bg-card p-5 space-y-4">

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Mail, MessageCircle, Bell, ListFilter } from "lucide-react";
+import { Mail, MessageCircle, Bell} from "lucide-react";
 import { useAdminPage, useAdminUsersByIds, adminPageQuery, firstPage, warmAdmin, warmLabels, isLabelLoading } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
 import { adminKeys } from "@/lib/queries/keys";
@@ -48,11 +48,7 @@ export default function AdminNotifications() {
 
   return (
     <div className="space-y-6 admin-fill">
-      <div className="admin-page-header flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><ListFilter className="w-6 h-6" />{t.admin.notificationsLog.title}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t.admin.notificationsLog.subtitle}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <div className="flex gap-1 bg-secondary/60 rounded-xl p-1">
           {tabs.map((tab) => (
             <button key={tab.id} onClick={() => setChannel(tab.id)}

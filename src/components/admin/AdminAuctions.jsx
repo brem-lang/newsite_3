@@ -250,16 +250,19 @@ export default function AdminAuctions() {
   ];
   const rows = view === "all" ? allPage.rows : byStatus(view);
 
+  // Highlighted count: sits in the table footer, next to the item count.
+  const featuredBadge = (
+    <span className="inline-flex items-center gap-2 text-xs">
+      <span className="inline-flex items-center gap-1.5 font-semibold rounded-full bg-primary/10 text-primary px-2.5 py-1">
+        <Star className="w-3.5 h-3.5 fill-current" />
+        {t.admin.featuredCount}: {featuredList.length}/{MAX_FEATURED}
+      </span>
+      {featuredList.length === 0 && <span className="text-muted-foreground">{t.admin.featuredFallback}</span>}
+    </span>
+  );
+
   return (
     <div className="space-y-6 admin-fill">
-      <div className="admin-page-header flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{t.admin.title}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t.admin.subtitle}</p>
-        </div>
-        <Button onClick={openNew} className="gold-button gap-2"><Plus className="w-4 h-4" /> {t.admin.new}</Button>
-      </div>
-
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {statCards.map((s, i) => (
           <div key={i} className="native-panel rounded-2xl p-4">
@@ -285,15 +288,9 @@ export default function AdminAuctions() {
             {tab.label} <span className="opacity-70">({tab.count})</span>
           </Button>
         ))}
-      </div>
-
-
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold rounded-full bg-primary/10 text-primary px-3 py-1.5">
-          <Star className="w-3.5 h-3.5 fill-current" />
-          {t.admin.featuredCount}: {featuredList.length}/{MAX_FEATURED}
-        </span>
-        {featuredList.length === 0 && <span className="text-muted-foreground">{t.admin.featuredFallback}</span>}
+        <Button type="button" size="sm" onClick={openNew} className="gold-button ms-auto gap-1.5 px-4 text-xs">
+          <Plus className="w-3.5 h-3.5" /> {t.admin.new}
+        </Button>
       </div>
 
       {view === "ended" || view === "archived" ? (
@@ -472,7 +469,14 @@ export default function AdminAuctions() {
             </tbody>
           </table>
         </div>
-        {view === "all" && <AdminPagination {...allPage.pagination} />}
+        {view === "all" ? (
+          <AdminPagination {...allPage.pagination} leading={featuredBadge} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-t border-border">
+            {featuredBadge}
+            <p className="text-xs text-muted-foreground tabular-nums">{rows.length} {rows.length === 1 ? "item" : "items"}</p>
+          </div>
+        )}
       </div>
       )}
 

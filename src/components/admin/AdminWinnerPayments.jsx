@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Receipt, Copy, CheckCircle2, XCircle, Clock, RefreshCw, Search } from "lucide-react";
+import { Copy, CheckCircle2, XCircle, Clock, RefreshCw, Search } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminUsersByIds, useAdminAuctionsByIds, adminSection, adminRpc, warmAdmin, warmLabels, isLabelLoading } from "@/lib/queries/admin";
@@ -127,17 +127,7 @@ export default function AdminWinnerPayments() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Receipt className="w-6 h-6 text-primary" />
-            {t.admin.winnerPayments?.title || "Winner payments"}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {t.admin.winnerPayments?.subtitle ||
-              "Winners are never charged automatically. Send the payment link, then confirm the payment here."}
-          </p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <Button variant="outline" size="sm" className="gap-2" onClick={load} disabled={loading}>
           <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
           {t.admin.refresh || "Refresh"}

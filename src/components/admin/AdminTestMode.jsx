@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FlaskConical, Play, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink, Scale, Square, Trash2 } from "lucide-react";
+import { Play, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink, Scale, Square, Trash2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
@@ -177,16 +177,6 @@ export default function AdminTestMode() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header">
-        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
-          <FlaskConical className="w-6 h-6 text-primary" /> Test mode
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Create a repeatable test auction with predefined seats, numbers and selling price, then verify that every
-          charge was applied exactly once.
-        </p>
-      </div>
-
       {/* What exists, and the two ways to wind a test down. */}
       <section className="rounded-2xl border border-warning/30 bg-warning/5 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

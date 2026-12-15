@@ -162,13 +162,7 @@ export default function AdminRoles() {
 
   return (
     <div className="space-y-4 admin-fill">
-      <div className="admin-page-header flex items-start justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-semibold">{"Roles & access"}</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {"Each role has a rank and an explicit list of admin actions. The server enforces it on every request."}
-          </p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <Button onClick={openNew}><Plus className="w-4 h-4" /> {"Add role"}</Button>
       </div>
 

@@ -93,17 +93,7 @@ export default function AdminAnalytics() {
 
   return (
     <div className="space-y-6">
-      {/* admin-page-header: sticky title with the header backdrop (src/styles.css). */}
-      <div className="admin-page-header flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight flex items-center gap-2">
-            <BarChart3 className="w-6 h-6" />
-            {"Business overview"}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {"Revenue, profit and what needs your attention."}
-          </p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Button className="gold-button" onClick={() => navigate({ to: "/admin/$section", params: { section: "auctions" } })}>
             <Plus className="w-4 h-4" />{"New auction"}

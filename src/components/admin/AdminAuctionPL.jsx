@@ -204,13 +204,6 @@ export default function AdminAuctionPL() {
   if (!selected) {
     return (
       <div className="space-y-5">
-        <div className="admin-page-header">
-          <h2 className="font-display text-xl font-semibold">{L.title || "Auction profit & loss"}</h2>
-          <p className="text-sm text-muted-foreground">
-            {L.subtitle || "Pick an auction to see its deposits, bids, fees and winner in one place."}
-          </p>
-        </div>
-
         <div className="relative max-w-sm">
           <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input

@@ -62,11 +62,6 @@ export default function AdminSystem() {
 
   return (
     <div className="space-y-5">
-      <div className="admin-page-header">
-        <h2 className="font-display text-xl font-semibold">{"System health"}</h2>
-        <p className="text-sm text-muted-foreground mt-0.5">{"Record counts and maintenance controls."}</p>
-      </div>
-
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         {cards.map((c) => (
           <div key={c.label.en} className="rounded-xl border bg-card p-4">

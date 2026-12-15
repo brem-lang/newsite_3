@@ -181,11 +181,7 @@ export default function AdminHero() {
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
-      <div className="admin-page-header flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight">{t.admin.hero.title}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t.admin.hero.subtitle}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-2">
           <span
             className={cn(

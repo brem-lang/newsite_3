@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAdminPage, useAdminUsersByIds, adminPageQuery, firstPage, toMap, warmAdmin, warmLabels, useLabelMap, isLabelLoading, ADMIN_STALE } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
@@ -98,11 +98,6 @@ export default function AdminRefunds() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><RotateCcw className="w-6 h-6" />{t.admin.refunds.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.refunds.subtitle}</p>
-      </div>
-
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         <div className="p-5 border-b border-border"><h3 className="font-heading text-lg font-semibold">{t.admin.refunds.title}</h3></div>
         {pendingTable.total === 0 ? (

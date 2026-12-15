@@ -118,11 +118,6 @@ export default function AdminSupport() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight">{t.admin.support.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.support.subtitle}</p>
-      </div>
-
       <div className="flex flex-wrap gap-2">
         <FilterChip id="all" label={t.admin.support.filterAll} />
         <FilterChip id="open" label={t.admin.support.filterOpen} />

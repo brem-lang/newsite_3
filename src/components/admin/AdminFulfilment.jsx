@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageCheck, Truck, MapPin, Loader2, CreditCard, Lock } from "lucide-react";
+import { Truck, MapPin, Loader2, CreditCard, Lock } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAdminPage, useAdminUsersByIds, useAdminAuctionsByIds, useAdminWinnerPaymentsByAuctions, winnerPaymentFor, winnerPaymentsByAuctionsQuery, adminPageQuery, adminSection, firstPage, warmAdmin, warmLabels, isLabelLoading, isLookupLoading } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
@@ -154,11 +154,6 @@ export default function AdminFulfilment() {
 
   return (
     <div className="space-y-6 admin-fill">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><PackageCheck className="w-6 h-6" />{t.admin.fulfilment.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.fulfilment.subtitle}</p>
-      </div>
-
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {cards.map((c) => (
           <div key={c.label} className="rounded-2xl border border-border bg-card p-4">

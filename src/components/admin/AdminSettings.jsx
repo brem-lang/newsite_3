@@ -136,11 +136,6 @@ export default function AdminSettings() {
         </div>
       </header>
 
-      <div>
-        <h2 className="font-heading text-2xl font-bold tracking-tight">{t.admin.settings.screenTitle}</h2>
-        <p className="text-muted-foreground mt-1 text-sm">{t.admin.settings.screenSubtitle}</p>
-      </div>
-
       <Tabs defaultValue="profile" className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl border border-accent/20 bg-card p-1">
           <TabsTrigger value="profile" className="min-h-11 gap-1.5 data-[state=active]:bg-accent/15 data-[state=active]:text-accent data-[state=active]:shadow-none"><UserRound className="h-4 w-4" />{t.admin.settings.profileTab}</TabsTrigger>

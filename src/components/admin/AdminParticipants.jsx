@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { Search, Contact, PauseCircle, PlayCircle, Gift } from "lucide-react";
+import { Search, PauseCircle, PlayCircle, Gift } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffCan, adminUserListQuery, fetchAdminUserIds, ADMIN_USER_LIST_KEY, adminLookups, warmAdmin } from "@/lib/queries/admin";
@@ -139,11 +139,6 @@ export default function AdminParticipants() {
 
   return (
     <div className="space-y-6 admin-fill">
-      <div className="admin-page-header">
-        <h1 className="font-heading text-2xl font-bold tracking-tight flex items-center gap-2"><Contact className="w-6 h-6" />{st.title}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{st.subtitle}</p>
-      </div>
-
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:max-w-md">
           <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

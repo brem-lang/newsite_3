@@ -70,11 +70,7 @@ export default function AdminCategories() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-page-header flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{t.admin.categories.title}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">{t.admin.categories.subtitle}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <Button onClick={openNew} className="gap-2"><Plus className="w-4 h-4" /> {t.admin.categories.new}</Button>
       </div>
 

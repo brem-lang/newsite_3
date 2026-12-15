@@ -10,7 +10,7 @@ const SIZES = [25, 50, 100];
  * Shared footer for every admin table: page stepper + page-size picker.
  * Works for both server-paginated (page()) and locally sliced lists.
  */
-export default function AdminPagination({ page, pageSize, total, onPage, onPageSize, className = "" }) {
+export default function AdminPagination({ page, pageSize, total, onPage, onPageSize, className = "", leading = null }) {
   const { lang } = useI18n();
   const pageCount = Math.max(1, Math.ceil((total || 0) / (pageSize || 25)));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -18,9 +18,12 @@ export default function AdminPagination({ page, pageSize, total, onPage, onPageS
 
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border ${className}`}>
-      <p className="text-xs text-muted-foreground tabular-nums">
-        {`${from}–${to} of ${total}`}
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        {leading}
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {`${from}–${to} of ${total}`}
+        </p>
+      </div>
 
       <div className="flex items-center gap-3">
         {onPageSize && (

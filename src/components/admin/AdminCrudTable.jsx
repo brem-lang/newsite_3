@@ -178,11 +178,7 @@ export default function AdminCrudTable({ entity, title, subtitle, addLabel, empt
   return (
     // admin-fill / admin-table-card: the table fills the visible height (src/styles.css).
     <div className="space-y-4 admin-fill">
-      <div className="admin-page-header flex items-start justify-between gap-3 flex-wrap">
-        <div className="min-w-0">
-          <h2 className="font-display text-xl font-semibold">{L(title)}</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">{L(subtitle)}</p>
-        </div>
+      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => refetch()} title={"Refresh"}>
             <RefreshCw className={cn("w-4 h-4", isFetching && "animate-spin")} />

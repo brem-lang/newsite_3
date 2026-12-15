@@ -12,11 +12,20 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/
 import { ConfirmProvider } from "@/components/admin/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { PANEL_IMPORTS, preloadPanel } from "@/lib/adminPanels";
-import { GROUPS, SECTIONS, SECTION_IDS, DEFAULT_SECTION, groupOfSection, sectionLabel } from "@/lib/adminNav";
+import {
+  GROUPS,
+  SECTIONS,
+  SECTION_IDS,
+  DEFAULT_SECTION,
+  groupOfSection,
+  sectionLabel,
+} from "@/lib/adminNav";
 
 const BASE_PATH = "/admin";
 
-const PANELS = Object.fromEntries(Object.entries(PANEL_IMPORTS).map(([id, load]) => [id, lazy(load)]));
+const PANELS = Object.fromEntries(
+  Object.entries(PANEL_IMPORTS).map(([id, load]) => [id, lazy(load)]),
+);
 
 // preloadPanel (on hover/focus/touch of a section link) and the route loader
 // download a panel's code ahead of render; see src/lib/adminPanels.js.
@@ -86,11 +95,10 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
 
   const groups = useMemo(() => {
     if (!allowed) return GROUPS;
-    return GROUPS
-      .map((g) => ({ ...g, items: g.items.filter((id) => allowed.has(id)) }))
-      .filter((g) => g.items.length > 0);
+    return GROUPS.map((g) => ({ ...g, items: g.items.filter((id) => allowed.has(id)) })).filter(
+      (g) => g.items.length > 0,
+    );
   }, [allowed]);
-
 
   // Signs out of the staff session only; the customer site is unaffected.
   const logout = async () => {
@@ -101,7 +109,6 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
 
   if (!caps) return <AppShellSkeleton />;
 
-
   const firstAllowed = groups[0]?.items?.[0] || DEFAULT_SECTION;
   const requested = section && SECTION_IDS.includes(section) ? section : DEFAULT_SECTION;
   const active = !allowed || allowed.has(requested) ? requested : firstAllowed;
@@ -110,7 +117,10 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
 
   // lg+: the shell is one window tall; only <main> scrolls (src/styles.css, .admin-main).
   return (
-    <div className="min-h-screen flex overflow-x-hidden bg-background lg:h-dvh lg:overflow-hidden" dir={dir}>
+    <div
+      className="min-h-screen flex overflow-x-hidden bg-background lg:h-dvh lg:overflow-hidden"
+      dir={dir}
+    >
       <AdminSidebar
         groups={groups}
         basePath={BASE_PATH}
@@ -133,7 +143,10 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
             active={active}
             activeGroup={group.id}
             onLogout={logout}
-            onSearch={() => { setDrawer(false); setPalette(true); }}
+            onSearch={() => {
+              setDrawer(false);
+              setPalette(true);
+            }}
             onClose={() => setDrawer(false)}
             className="w-full border-e-0"
           />
@@ -144,21 +157,38 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
         <header className="native-chrome sticky top-0 z-30 shrink-0 border-b">
           <div className="h-16 px-3 sm:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setDrawer(true)} aria-label={t.admin.panelTitle}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setDrawer(true)}
+                aria-label={t.admin.panelTitle}
+              >
                 <Menu className="w-5 h-5" />
               </Button>
               <nav aria-label="breadcrumb" className="flex items-center gap-1.5 min-w-0 text-sm">
-                <span className="text-muted-foreground hidden sm:inline truncate">{group.label(t)}</span>
+                <span className="text-muted-foreground hidden sm:inline truncate">
+                  {group.label(t)}
+                </span>
                 <ChevronRight className={cn("w-4 h-4 text-muted-foreground/60 hidden sm:inline")} />
-                <span className="font-display font-semibold text-base sm:text-lg truncate">{sectionLabel(t, active)}</span>
+                <span className="font-display font-semibold text-base sm:text-lg truncate">
+                  {sectionLabel(t, active)}
+                </span>
               </nav>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <Button variant="ghost" size="icon" onClick={() => setPalette(true)} aria-label={t.admin.searchPlaceholder || "Search"}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setPalette(true)}
+                aria-label={t.admin.searchPlaceholder || "Search"}
+              >
                 <Search className="w-4 h-4" />
               </Button>
               <AdminSystemEvents />
-              <Button variant="ghost" size="icon" onClick={logout} title={t.common.logout}><LogOut className="w-4 h-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={logout} title={t.common.logout}>
+                <LogOut className="w-4 h-4" />
+              </Button>
             </div>
           </div>
 
@@ -176,7 +206,9 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
                     onTouchStart={() => preloadPanel(id)}
                     className={cn(
                       "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors",
-                        active === id ? "bg-accent/10 text-accent ring-1 ring-accent/30" : "text-muted-foreground hover:bg-secondary/60 hover:text-accent"
+                      active === id
+                        ? "bg-accent/10 text-accent ring-1 ring-accent/30"
+                        : "text-muted-foreground hover:bg-secondary/60 hover:text-accent",
                     )}
                   >
                     {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -191,14 +223,12 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
         {/* key: a new section starts at the top of the scroll area.
             lg+: the top padding lives on the inner div, not on the scroll area,
             so sticky panel headers (top-0) meet the very top edge with no gap. */}
-        <main key={active} className="admin-main flex-1 min-w-0 p-3 sm:p-6 lg:pt-0">
-          <div className="max-w-7xl mx-auto lg:pt-6">
+        <main key={active} className="admin-main flex-1 min-w-0 p-4 sm:p-5 lg:pt-0">
+          <div className="w-full lg:pt-4">
             <ConfirmProvider>
               {/* The route loader already downloaded this panel's code (the top bar
                   covered the wait), so this fallback is at most one blank frame. */}
-              <Suspense fallback={null}>
-                {Panel ? <Panel /> : null}
-              </Suspense>
+              <Suspense fallback={null}>{Panel ? <Panel /> : null}</Suspense>
             </ConfirmProvider>
           </div>
         </main>
