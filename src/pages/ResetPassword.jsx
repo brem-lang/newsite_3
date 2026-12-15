@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Lock, Loader2, AlertTriangle } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { useI18n } from "@/lib/i18n";
+import { isStaffUser } from "@/lib/verification";
 
 const route = getRouteApi("/reset-password");
 
@@ -51,6 +52,13 @@ export default function ResetPassword() {
     setLoading(true);
     try {
       await base44.auth.resetPassword({ resetToken: queryToken, newPassword });
+      // Staff (an accepted invitation or a reset) sign in on the admin side.
+      const me = await base44.auth.me().catch(() => null);
+      if (isStaffUser(me)) {
+        await base44.auth.logout().catch(() => {});
+        window.location.href = "/admin";
+        return;
+      }
       window.location.href = "/login";
     } catch (err) {
       setError(err.message || t.authp.resetFailed);

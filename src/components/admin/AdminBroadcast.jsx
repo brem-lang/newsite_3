@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Mail, MessageCircle, Bell, Send, Users } from "lucide-react";
 import { useAdminUsers, useAdminAuctions, adminLookups, warmAdmin } from "@/lib/queries/admin";
 import { useI18n } from "@/lib/i18n";
@@ -16,7 +16,9 @@ export const prefetch = (qc) => warmAdmin(qc, adminLookups.users(), adminLookups
 export default function AdminBroadcast() {
   const { t } = useI18n();
   // Shared, cached lookups (the same reads other admin panels use).
-  const { data: users } = useAdminUsers();
+  const { data: accounts } = useAdminUsers();
+  // Broadcasts are for customers; staff accounts never get them.
+  const users = useMemo(() => accounts.filter((u) => u.account_type !== "staff"), [accounts]);
   const { data: auctions } = useAdminAuctions();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ channel: "inapp", segment: "all", auctionId: "", subject: "", body: "" });

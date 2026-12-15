@@ -7,22 +7,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import SelectField from "@/components/ui/select-field";
-import { KeyRound } from "lucide-react";
-import SetPasswordDialog from "@/components/admin/SetPasswordDialog";
 
-export default function EditUserDialog({ user, actorIsSuper, open, onOpenChange, onSaved }) {
+/** Name (and, for participants, verification). Roles are changed on the Staff page only. */
+export default function EditUserDialog({ user, staff = false, open, onOpenChange, onSaved }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ full_name: "", verification_status: "pending", verification_note: "", role: "user" });
+  const [form, setForm] = useState({ full_name: "", verification_status: "pending", verification_note: "" });
   const [busy, setBusy] = useState(false);
-  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
       setForm({
         full_name: user.full_name || "",
         verification_status: user.verification_status || "pending",
-        verification_note: user.verification_note || "",
-        role: user.role || "user"
+        verification_note: user.verification_note || ""
       });
     }
   }, [user?.id, open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -35,9 +32,7 @@ export default function EditUserDialog({ user, actorIsSuper, open, onOpenChange,
       const res = await base44.functions.invoke("updateUser", {
         user_id: user.id,
         full_name: form.full_name,
-        verification_status: form.verification_status,
-        verification_note: form.verification_note,
-        role: form.role
+        ...(staff ? {} : { verification_status: form.verification_status, verification_note: form.verification_note })
       });
       if (res.data?.error) { toast.error(res.data.error); return; }
       toast.success(t.admin.users.saved);
@@ -60,7 +55,7 @@ export default function EditUserDialog({ user, actorIsSuper, open, onOpenChange,
               <Label htmlFor="edit-user-f1">{t.admin.users.name}</Label>
               <Input id="edit-user-f1" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="mt-1" />
             </div>
-            <div>
+            {!staff && <div>
               <Label htmlFor="edit-user-f2">{t.admin.users.verification}</Label>
               <SelectField id="edit-user-f2"
                 value={form.verification_status}
@@ -70,35 +65,14 @@ export default function EditUserDialog({ user, actorIsSuper, open, onOpenChange,
                 <option value="verified">{t.admin.verification.status.verified}</option>
                 <option value="rejected">{t.admin.verification.status.rejected}</option>
               </SelectField>
-            </div>
-            <div>
-              <Label htmlFor="edit-user-f3">{t.admin.users.role}</Label>
-              <SelectField id="edit-user-f3"
-                value={form.role}
-                disabled={!actorIsSuper}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-                className="w-full mt-1 h-10 rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60">
-                <option value="user">{t.admin.users.roleUser}</option>
-                <option value="admin">{t.admin.users.roleAdmin}</option>
-              </SelectField>
-              {!actorIsSuper && <p className="text-xs text-muted-foreground mt-1">{t.admin.users.roleSuperOnly}</p>}
-            </div>
+            </div>}
           </div>
-          <DialogFooter className="sm:justify-between">
-            {/* Staff passwords: super admins only (the server checks too). */}
-            {actorIsSuper || user.role !== "admin" ? (
-              <Button type="button" variant="ghost" onClick={() => setPwOpen(true)} className="gap-1.5 sm:me-auto">
-                <KeyRound className="w-4 h-4" /> Set password
-              </Button>
-            ) : <span />}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <DialogFooter>
             <DialogClose asChild><Button variant="outline">{t.admin.cancel}</Button></DialogClose>
             <Button type="submit" disabled={busy}>{busy ? t.admin.saving : t.admin.save}</Button>
-            </div>
           </DialogFooter>
         </DialogForm>
       </DialogContent>
-      <SetPasswordDialog user={user} open={pwOpen} onOpenChange={setPwOpen} />
     </Dialog>
   );
 }

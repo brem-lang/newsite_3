@@ -20,9 +20,9 @@ const STATUS_CLS = {
 };
 
 // Members only (staff accounts are never verified); paged and counted on the server.
-const QUEUE = { status: ["pending"], role: "user" };
-const REVIEWED = { status: ["verified", "rejected"], role: "user" };
-const COUNTS = { role: "user" };
+const QUEUE = { status: ["pending"] };
+const REVIEWED = { status: ["verified", "rejected"] };
+const COUNTS = {};
 
 /** Route loader: the stat counts and the first page of each list. */
 export const prefetch = (qc) =>
@@ -40,7 +40,7 @@ export default function AdminVerification() {
   const reviewedTable = useAdminUserPage(REVIEWED);
   const countsQuery = useQuery(adminUserStatusCountsQuery(COUNTS));
   const loading = queueTable.isPending || countsQuery.isPending;
-  // Refreshes both lists, the counts, and the Users / Participants tables.
+  // Refreshes both lists, the counts, and the Participants table.
   const load = () => qc.invalidateQueries({ queryKey: ADMIN_USER_LIST_KEY });
   const [busy, setBusy] = useState("");
   const [rejecting, setRejecting] = useState(null);

@@ -109,6 +109,7 @@ const translations = {
       errNotJoinable: "This auction isn't open for joining right now.",
       errAuctionNotFound: "This auction could not be found. It may have been removed.",
       errPermission: "You don't have permission to do that.",
+      errStaff: "Staff accounts can't join auctions, bid or top up. Use a separate customer account.",
       errSessionExpired: "Your session has expired. Please sign in again.",
       errNoTargetPrice: "This auction has no selling price set yet. Please try again later.",
       errGeneric: "Something went wrong. Please try again in a moment.",
@@ -810,7 +811,7 @@ const translations = {
       checking: "Checking your access…",
       search: "Search",
       searchPlaceholder: "Jump to a section…",
-      groups: { overview: "Overview", management: "Management", communication: "Communication", finance: "Finance", content: "Homepage content", design: "Design", system: "System", catalog: "Catalog", support: "Support", marketing: "Marketing", staffing: "Staff",  participants: "Participants", security: "Security", logistics: "Logistics", config: "Configuration" },
+      groups: { overview: "Overview", management: "Management", communication: "Communication", finance: "Finance", content: "Homepage content", design: "Design", system: "System", catalog: "Catalog", support: "Support", marketing: "Marketing", people: "People", security: "Security", logistics: "Logistics", config: "Configuration" },
       liveSection: "Live auctions",
       tabs: { auctions: "Auctions", live: "Live monitor", results: "Results", users: "Users", participants: "Participants", payments: "Payments", paymentMethods: "Payment methods", broadcast: "Broadcast", notifications: "Notifications", analytics: "Analytics", revenue: "Revenue", auctionpl: "Auction P&L", hero: "Hero", content: "Site content", design: "Design", settings: "Settings", categories: "Categories", support: "Support", coupons: "Coupons", system: "System", apikeys: "API keys", activitylog: "Activity log", bidmonitor: "Bid monitor", roles: "Roles", pages: "Pages", templates: "Templates", brands: "Brands", shipping: "Shipping", reports: "Reports" },
       auctionPl: {
@@ -1159,9 +1160,26 @@ const translations = {
         version: "Ver",
         saving: "Saving…"
       },
+      staff: {
+        title: "Staff",
+        subtitle: "People who work in the admin panel. Each one has a role that decides what they can do. Staff can't join, bid or top up.",
+        empty: "No staff found.",
+        status: "Status", lastSignIn: "Last sign-in", manage: "Manage",
+        superAdmin: "Super admin",
+        states: { active: "Active", invited: "Invited", suspended: "Suspended", removed: "Access removed" },
+        invite: "Invite staff",
+        inviteHint: "They get an email with a link to set a password, then sign in at /admin.",
+        chooseRole: "Choose a role",
+        invited: "Invitation sent",
+        converted: "This person already had an account and is now staff",
+        resend: "Resend invitation", cancelInvite: "Cancel invitation",
+        changeRole: "Change role", roleChanged: "Role changed", confirmRole: "Change this role?",
+        restore: "Restore access", restored: "Access restored", confirmRestore: "Give this person staff access again?",
+        remove: "Remove staff access", removed: "Staff access removed", confirmRemove: "Remove staff access?",
+        confirmRemoveDesc: "They can no longer use the admin panel, and the account is suspended. Their past actions stay in the activity log.",
+        editName: "Edit name", setPassword: "Set password", deleteAccount: "Delete account"
+      },
       users: {
-        title: "Users & roles",
-        subtitle: "Manage users, roles, and send messages.",
         name: "Name",
         email: "Email",
         role: "Role",
@@ -1211,15 +1229,19 @@ const translations = {
       },
       participants: {
         title: "Participants",
-        subtitle: "Every registered account — full vetting details and wallet control.",
+        subtitle: "Customers who signed up to play. Staff are on the Staff page.",
         search: "Search by name, email, phone, or country",
         empty: "No participants found.",
         colName: "Name", colEmail: "Email", colPhone: "Phone",
         colCountry: "Country", colIp: "Regist. IP", colRegistered: "Registered",
         colStatus: "Status", colNotes: "Notes", colActions: "Actions",
         actions: "Manage",
-        filterStatus: "Verification status", filterRole: "Role",
-        all: "All", roleUser: "User", roleAdmin: "Admin",
+        filterStatus: "Verification status",
+        all: "All",
+        menu: {
+          more: "More actions", edit: "Edit details", phone: "Edit phone number", permissions: "Bidding permissions",
+          message: "Send a message", delete: "Delete account", needMessage: "Enter a subject and a message"
+        },
         bulk: {
           selected: "selected",
           selectAll: "Select all",

@@ -360,6 +360,7 @@ export default function AuctionDetail() {
     auction_not_joinable: t.auction.errNotJoinable,
     not_found: t.auction.errAuctionNotFound,
     permission_denied: t.auction.errPermission,
+    staff_cannot_participate: t.auction.errStaff,
     session_expired: t.auction.errSessionExpired,
     no_target_price: t.auction.errNoTargetPrice,
     insufficient_funds_for_bid: t.auction.insufficientBidFunds,

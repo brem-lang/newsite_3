@@ -21,6 +21,9 @@ const PANELS = Object.fromEntries(Object.entries(PANEL_IMPORTS).map(([id, load])
 // preloadPanel (on hover/focus/touch of a section link) and the route loader
 // download a panel's code ahead of render; see src/lib/adminPanels.js.
 
+// Never a held capability, so only super admins (who skip the filter) see it.
+const SUPER_ONLY = "super";
+
 /** Admin section -> database capability that unlocks it. */
 const SECTION_CAPABILITY = {
   analytics: "dashboard.view",
@@ -38,10 +41,10 @@ const SECTION_CAPABILITY = {
   payment_methods: "payments.approve",
   refunds: "refunds.resolve",
   coupons: "finance.view",
-  users: "users.edit",
+  users: SUPER_ONLY,
   participants: "users.view",
   verification: "users.verify",
-  roles: "roles.manage",
+  roles: SUPER_ONLY,
   fulfilment: "fulfilment.manage",
   shipping: "fulfilment.manage",
   broadcast: "messaging.send",
@@ -78,7 +81,7 @@ export default function Admin({ caps: capsProp = null, onSignedOut }) {
       const need = SECTION_CAPABILITY[id];
       return !need || held.has(need);
     });
-    return keys.length && keys.length < SECTION_IDS.length ? new Set(keys) : null;
+    return new Set(keys);
   }, [caps]);
 
   const groups = useMemo(() => {

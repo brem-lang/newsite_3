@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Search, Contact, PauseCircle, PlayCircle, Gift } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAdminMe, adminUserListQuery, fetchAdminUserIds, ADMIN_USER_LIST_KEY, adminLookups, warmAdmin } from "@/lib/queries/admin";
+import { useStaffCan, adminUserListQuery, fetchAdminUserIds, ADMIN_USER_LIST_KEY, adminLookups, warmAdmin } from "@/lib/queries/admin";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -11,39 +11,36 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { displayVerification } from "@/lib/verification";
 import ParticipantDetailDialog from "@/components/admin/ParticipantDetailDialog";
+import ParticipantActions, { ParticipantMenu } from "@/components/admin/ParticipantActions";
 import AdminPagination from "@/components/admin/AdminPagination";
 
 
 const statusStyle = {
   pending: "bg-warning/15 text-warning",
   verified: "bg-success/15 text-success",
-  rejected: "bg-destructive/15 text-destructive",
-  // Staff never need verification (the server skips the check for them).
-  staff: "bg-primary/10 text-primary"
+  rejected: "bg-destructive/15 text-destructive"
 };
 
 const NONE = [];
 const NO_MAP = {};
 
-/** Route loader: users (shared with the Users panel) and the staff profile. */
+/** Route loader: the first page of participants and the staff profile. */
 export const prefetch = (qc) => warmAdmin(qc, adminUserListQuery(), adminLookups.me());
 
 export default function AdminParticipants() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const me = useAdminMe();
+  const can = useStaffCan();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [roleFilter, setRoleFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const search = useDebouncedValue(query.trim());
-  useEffect(() => { setPage(1); }, [search, statusFilter, roleFilter, pageSize]);
+  useEffect(() => { setPage(1); }, [search, statusFilter, pageSize]);
 
-  // Search, filters, paging and super-admin hiding all run on the server (listUsers).
-  const listParams = { page, pageSize, search, status: statusFilter, role: roleFilter };
+  // Search, filters and paging all run on the server (listUsers).
+  const listParams = { page, pageSize, search, status: statusFilter };
   const usersQuery = useQuery(adminUserListQuery(listParams));
   const visible = usersQuery.data?.users ?? NONE;
   const total = usersQuery.data?.total ?? 0;
@@ -59,7 +56,8 @@ export default function AdminParticipants() {
   const [selected, setSelected] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
-  const isSuper = !!me?.is_super;
+  const [action, setAction] = useState(null);
+  const canGrant = can("credits.grant");
 
   const load = useCallback(() => qc.invalidateQueries({ queryKey: ADMIN_USER_LIST_KEY }), [qc]);
 
@@ -105,7 +103,7 @@ export default function AdminParticipants() {
   // Every match across all pages, fetched as ids only.
   const selectAllFiltered = async () => {
     try {
-      const ids = await fetchAdminUserIds({ search, status: statusFilter, role: roleFilter });
+      const ids = await fetchAdminUserIds({ search, status: statusFilter });
       setPicked(new Set(ids));
     } catch (e) {
       toast.error(e.message || "Error");
@@ -160,17 +158,9 @@ export default function AdminParticipants() {
             <SelectItem value="rejected">{vSt.rejected}</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={roleFilter} onValueChange={setRoleFilter}>
-          <SelectTrigger className="w-[160px]"><SelectValue placeholder={st.filterRole} /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{st.all}</SelectItem>
-            <SelectItem value="user">{st.roleUser}</SelectItem>
-            <SelectItem value="admin">{st.roleAdmin}</SelectItem>
-          </SelectContent>
-        </Select>
       </div>
 
-      {picked.size > 0 && (
+      {canGrant && picked.size > 0 && (
         <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3 flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold px-1">{picked.size} {st.bulk.selected}</span>
           <Button size="sm" variant="ghost" onClick={selectAllFiltered}>{st.bulk.selectAll} ({total})</Button>
@@ -221,7 +211,7 @@ export default function AdminParticipants() {
               </thead>
               <tbody className="divide-y divide-border">
                 {visible.map((u) => {
-                  const v = displayVerification(u);
+                  const v = u.verification_status || "pending";
                   return (
                     <tr key={u.id} className={cn("hover:bg-secondary/30", picked.has(u.id) && "bg-primary/5")}>
                       <td className="px-4 py-3">
@@ -247,17 +237,18 @@ export default function AdminParticipants() {
                       <td className="px-4 py-3 text-muted-foreground">{noteCounts[u.id] ? `${noteCounts[u.id]}` : "—"}</td>
                       <td className="px-4 py-3 text-end">
                         <div className="flex items-center justify-end gap-2">
-                          <Button
+                          {can("users.suspend") && <Button
                             size="sm"
                             variant={u.paused ? "outline" : "destructive"}
-                            disabled={busyId === u.id || (u.is_super && !isSuper)}
+                            disabled={busyId === u.id}
                             onClick={() => togglePause(u)}
                             className="gap-1.5"
                           >
                             {u.paused ? <PlayCircle className="w-4 h-4" /> : <PauseCircle className="w-4 h-4" />}
                             {u.paused ? t.admin.users.unpause : t.admin.users.pause}
-                          </Button>
+                          </Button>}
                           <Button size="sm" onClick={() => setSelected(u)}>{st.actions}</Button>
+                          <ParticipantMenu user={u} onAction={setAction} />
                         </div>
                       </td>
                     </tr>
@@ -279,6 +270,7 @@ export default function AdminParticipants() {
         onOpenChange={(o) => !o && setSelected(null)}
         onUpdate={load}
       />
+      <ParticipantActions current={action} onClose={() => setAction(null)} onSaved={load} />
     </div>
   );
 }

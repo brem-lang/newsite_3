@@ -34,6 +34,12 @@ export function useAdminCapabilities() {
   return useQuery(adminQueries.capabilities());
 }
 
+/** can("users.edit"): does the signed-in staff role hold it? Only hides controls; the server decides. */
+export function useStaffCan() {
+  const { data: caps } = useAdminCapabilities();
+  return useCallback((key) => !!caps && (caps.is_super || (caps.capabilities || []).includes(key)), [caps]);
+}
+
 /**
  * A panel's data under a key from `adminKeys` (./keys.js). `queryFn` loads
  * everything the panel shows; the panel reads `data` and calls `refresh()`
@@ -181,14 +187,14 @@ export function useAdminMe() {
 /** Shared lookup queries, for the panels' prefetch functions. */
 export const adminLookups = { users: usersQuery, auctions: auctionsLookupQuery, me: meQuery };
 
-/** Prefix for every listUsers page: invalidate this to refresh Users and Participants. */
+/** Prefix for every listUsers page: invalidate this to refresh Staff and Participants. */
 export const ADMIN_USER_LIST_KEY = adminKeys.usersList();
 
-export const DEFAULT_USER_LIST = { page: 1, pageSize: 25, search: "", status: "all", role: "all" };
+export const DEFAULT_USER_LIST = { page: 1, pageSize: 25, search: "", status: "all", type: "participant" };
 
 /**
  * One server-side page of listUsers (users + their participant notes), shared by
- * Users and Participants. Search, filters and paging all run in Postgres.
+ * Staff (`type: "staff"`) and Participants (the default). Search, filters and paging all run in Postgres.
  *   -> { users, notes, total, page, pageSize, pageCount }
  */
 export const adminUserListQuery = (params = DEFAULT_USER_LIST) => {
@@ -212,8 +218,8 @@ export const adminUserListQuery = (params = DEFAULT_USER_LIST) => {
 };
 
 /** Every user id matching the filters (for "select all matching"), not just one page. */
-export const fetchAdminUserIds = async ({ search = "", status = "all", role = "all" } = {}) => {
-  const res = await base44.functions.invoke("listUsers", { search, status, role, idsOnly: true });
+export const fetchAdminUserIds = async ({ search = "", status = "all" } = {}) => {
+  const res = await base44.functions.invoke("listUsers", { search, status, idsOnly: true });
   if (res.data?.error) throw new Error(res.data.error);
   return res.data?.ids || [];
 };
@@ -370,7 +376,7 @@ export const warmLabels = (
 export const adminRpc = (name, args = {}) => base44.rpc(name, args);
 
 /** Users per verification status (non-admin members by default), counted on the server. */
-export const adminUserStatusCountsQuery = (params = { role: "user" }) =>
+export const adminUserStatusCountsQuery = (params = {}) =>
   queryOptions({
     queryKey: adminKeys.usersStatusCounts(params),
     queryFn: async () => {
@@ -383,7 +389,7 @@ export const adminUserStatusCountsQuery = (params = { role: "user" }) =>
 
 /**
  * Page state + one server page of listUsers, for tables beyond Users/Participants.
- *   const q = useAdminUserPage({ status: ["verified", "rejected"], role: "user" });
+ *   const q = useAdminUserPage({ status: ["verified", "rejected"] });
  */
 export function useAdminUserPage(filters = {}, { initialPageSize = 25 } = {}) {
   const [page, setPage] = useState(1);

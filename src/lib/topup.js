@@ -185,6 +185,8 @@ export function topupErrorText(code, t) {
     case "method_unavailable":
     case "currency_mismatch":
       return tu.methodUnavailable;
+    case "staff_cannot_participate":
+      return t.auction.errStaff;
     case "method_required":
       return t.wallet.chooseMethod;
     default:

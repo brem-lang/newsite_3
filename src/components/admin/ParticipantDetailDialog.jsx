@@ -4,7 +4,7 @@ import {
   Download, RefreshCw, KeyRound, ChevronDown, Search, ShieldCheck, CreditCard, History, Ticket
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { useAdminData, useAdminMe } from "@/lib/queries/admin";
+import { useAdminData, useAdminMe, useStaffCan } from "@/lib/queries/admin";
 import { adminKeys } from "@/lib/queries/keys";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -45,6 +45,7 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
   const { t, dir } = useI18n();
   const d = t.admin.participants.dialog;
   const me = useAdminMe();
+  const can = useStaffCan();
   const confirm = useConfirm();
   const [noteDraft, setNoteDraft] = useState("");
   const [postingNote, setPostingNote] = useState(false);
@@ -174,9 +175,9 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
               <Button size="sm" variant="outline" onClick={sendReset} disabled={busyReset || !p.email} className="gap-1.5">
                 <KeyRound className="w-4 h-4" />{busyReset ? (d.sendingReset || "…") : (d.resetPassword || "Reset password")}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setPwOpen(true)} className="gap-1.5">
+              {can("users.edit") && <Button size="sm" variant="outline" onClick={() => setPwOpen(true)} className="gap-1.5">
                 <KeyRound className="w-4 h-4" />{d.setPassword || "Set password"}
-              </Button>
+              </Button>}
             </div>
           </DialogTitle>
           {/* Tab bar sits in the pinned header so it stays visible while a tab scrolls. */}
@@ -267,15 +268,15 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
                     </div>
                   ))}
                 </div>
-                <div className="flex gap-2 mt-2">
+                {(can("users.edit") || can("support.manage")) && <div className="flex gap-2 mt-2">
                   <Input value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder={d.notePlaceholder} className="flex-1" dir={dir} />
                   <Button onClick={addNote} disabled={postingNote || !noteDraft.trim()} className="gap-1.5 shrink-0">
                     <MessageSquarePlus className="w-4 h-4" />{postingNote ? d.posting : d.addNote}
                   </Button>
-                </div>
+                </div>}
               </Section>
 
-              <Section title={d.finance}>
+              {can("payments.approve") && <Section title={d.finance}>
                 <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <Button type="button" size="sm" variant={adj.dir === "credit" ? "default" : "outline"} onClick={() => setAdj({ ...adj, dir: "credit" })} className="gap-1.5"><Plus className="w-4 h-4" />{d.addBalance}</Button>
@@ -293,7 +294,7 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
                   </div>
                   <Button onClick={applyAdjustment} disabled={busyAdj || !adj.amount || !adj.reason.trim()} className="w-full gap-1.5">{busyAdj ? d.applying : d.apply}</Button>
                 </div>
-              </Section>
+              </Section>}
             </TabsContent>
 
             {/* ---------------- Auctions ---------------- */}

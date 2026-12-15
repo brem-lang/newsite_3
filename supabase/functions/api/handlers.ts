@@ -94,6 +94,8 @@ function permissionState(user: Row, cap: string) {
   const value = (user?.permissions || {})[cap];
   return value === "allow" || value === "deny" ? value : "inherit";
 }
+/** Staff accounts work in /admin and never play (see guard_staff_participation). */
+const isStaff = (user: Row) => user["account_type"] === "staff" || user["role"] === "admin";
 const isDenied = (user: Row, cap: string) => permissionState(user, cap) === "deny";
 const isAllowed = (user: Row, cap: string) => permissionState(user, cap) === "allow";
 
@@ -787,11 +789,12 @@ async function syncAuction(_user: Row, body: Payload) {
 
 
 async function joinAuction(user: Row, body: Payload) {
+  if (isStaff(user)) return fail("staff_cannot_participate", 403);
   if (user["paused"]) return fail("account_suspended", 403);
   const auctionId = body["auction_id"];
   if (!auctionId) return fail("Missing auction_id");
   if (isDenied(user, "join_auctions")) return fail("permission_denied", 403);
-  if (user["role"] !== "admin" && !user["is_verified"] && !isAllowed(user, "join_auctions")) {
+  if (!user["is_verified"] && !isAllowed(user, "join_auctions")) {
     return fail("verification_pending", 403);
   }
 
@@ -878,6 +881,7 @@ async function closestBatchResult(user: Row, a: Row, raw: Row, amounts: number[]
 }
 
 async function placeBid(user: Row, body: Payload) {
+  if (isStaff(user)) return fail("staff_cannot_participate", 403);
   if (user["paused"]) return fail("account_suspended", 403);
   const auctionId = body["auction_id"];
   // One number ("amount") or several ("amounts"); how many one request may
@@ -892,7 +896,7 @@ async function placeBid(user: Row, body: Payload) {
     return fail("Invalid request");
   }
   if (isDenied(user, "place_bids")) return fail("permission_denied", 403);
-  if (user["role"] !== "admin" && !user["is_verified"] && !isAllowed(user, "place_bids")) {
+  if (!user["is_verified"] && !isAllowed(user, "place_bids")) {
     return fail("verification_pending", 403);
   }
 
@@ -1237,6 +1241,7 @@ async function auctionNumberPool(_user: Row, body: Payload) {
  * The wallet charge and the credit increment happen atomically in Postgres.
  */
 async function buyBidCredits(user: Row, body: Payload) {
+  if (isStaff(user)) return fail("staff_cannot_participate", 403);
   if (user["paused"]) return fail("account_suspended", 403);
   const auctionId = body["auction_id"];
   const count = Math.floor(Number(body["count"]));
@@ -1263,6 +1268,7 @@ async function buyBidCredits(user: Row, body: Payload) {
 
 
 async function topup(user: Row, body: Payload) {
+  if (isStaff(user)) return fail("staff_cannot_participate", 403);
   if (user["paused"]) return fail("account_suspended", 403);
   if (isDenied(user, "topup_wallet")) return fail("permission_denied", 403);
 
@@ -1570,10 +1576,11 @@ async function claimFulfilment(user: Row, body: Payload) {
 /* -------------------------------- admin -------------------------------- */
 
 /**
- * One page of users for the admin Users / Participants tables. Search, filters,
+ * One page of accounts for the admin Staff / Participants tables. Search, filters,
  * sort, the page slice and the total count all run in Postgres, so the screens
  * stay correct however many accounts exist.
- *   payload: { page, pageSize, search, status, role, idsOnly, counts }
+ *   payload: { type, page, pageSize, search, status, idsOnly, counts }
+ *   type: "participant" (default) | "staff" (super admins only)
  *   status: "all" | one status | a list of statuses
  *   -> { users, notes, total, page, pageSize, pageCount }
  *   idsOnly -> { ids, total }     counts -> { counts: { pending, verified, rejected } }
@@ -1587,31 +1594,26 @@ async function listUsers(actor: Row, body: Payload = {}) {
     ? (body["status"] as unknown[]).map(String)
     : body["status"] && body["status"] !== "all" ? [String(body["status"])] : [];
   const status = statuses.length ? statuses.join(",") : "all";
-  const roleFilter = String(body["role"] || "all");
+  const type = body["type"] === "staff" ? "staff" : "participant";
+  if (type === "staff" && !actor["is_super"]) return fail("Only a super admin can manage staff", 403);
   const idsOnly = body["idsOnly"] === true;
   const countsOnly = body["counts"] === true;
 
   // Signups older than the handle_new_user trigger get their profile row here
   // (one INSERT ... WHERE NOT EXISTS), on the unfiltered first page only.
-  if (page === 1 && !search && status === "all" && roleFilter === "all" && !idsOnly && !countsOnly) {
+  if (page === 1 && !search && status === "all" && type === "participant" && !idsOnly && !countsOnly) {
     await admin.rpc("backfill_missing_profiles").then(() => undefined, () => undefined);
   }
-
-  const { data: adminRows } = await admin.from("user_roles").select("user_id").eq("role", "admin");
-  const adminIds = [...new Set((adminRows || []).map((r: Row) => String(r.user_id)))];
 
   const build = (fields: string, opts: { head?: boolean; statuses?: string[] } = {}) => {
     let q = admin.from("profiles").select(fields, { count: "exact", head: !!opts.head });
     const only = opts.statuses ?? statuses;
-    // Super admins are invisible to everyone except other super admins.
-    if (!actor["is_super"]) q = q.eq("is_super", false);
+    q = q.eq("account_type", type);
     if (search) {
       q = q.or(["full_name", "email", "phone", "country"].map((c) => `${c}.ilike.%${search}%`).join(","));
     }
     if (only.length === 1) q = q.eq("verification_status", only[0]);
     else if (only.length > 1) q = q.in("verification_status", only);
-    if (roleFilter === "admin") q = q.in("id", adminIds.length ? adminIds : ["00000000-0000-0000-0000-000000000000"]);
-    else if (roleFilter === "user" && adminIds.length) q = q.not("id", "in", `(${adminIds.join(",")})`);
     return q.order("created_date", { ascending: false });
   };
 
@@ -1649,19 +1651,14 @@ async function listUsers(actor: Row, body: Payload = {}) {
     ? await admin.from("participant_notes").select("*").in("user_id", pageIds).order("created_date", { ascending: false })
     : { data: [] };
 
-  const adminSet = new Set(adminIds);
+  const staff = type === "staff" ? await staffDetails(rows) : null;
   return ok({
-    users: rows.map((u) => {
-      const base = adminSet.has(String(u["id"])) ? "admin" : "user";
-      return {
-        ...u,
-        role: base,
-        // The staff role is the named role from Roles & permissions; it falls
-        // back to the base admin/user role when no custom role is assigned.
-        staff_role: u["staff_role"] || base,
-        is_verified: u["verification_status"] === "verified",
-      };
-    }),
+    users: rows.map((u) => ({
+      ...u,
+      role: type === "staff" ? "admin" : "user",
+      is_verified: u["verification_status"] === "verified",
+      ...(staff?.get(String(u["id"])) || {}),
+    })),
     notes: notes || [],
     total,
     page,
@@ -1670,17 +1667,39 @@ async function listUsers(actor: Row, body: Payload = {}) {
   });
 }
 
+/** Staff page extras: does the account still have access, and did it accept the invite? */
+async function staffDetails(rows: Row[]) {
+  const ids = rows.map((r) => String(r["id"]));
+  const out = new Map<string, Row>();
+  if (!ids.length) return out;
+  const { data: access } = await admin.from("user_roles").select("user_id").eq("role", "admin").in("user_id", ids);
+  const withAccess = new Set((access || []).map((r: Row) => String(r.user_id)));
+  await Promise.all(ids.map(async (id) => {
+    const { data } = await admin.auth.admin.getUserById(id);
+    out.set(id, {
+      has_access: withAccess.has(id),
+      invite_pending: !!data?.user && !data.user.email_confirmed_at,
+      last_sign_in_at: data?.user?.last_sign_in_at || null,
+    });
+  }));
+  return out;
+}
+
 async function updateUser(actor: Row, body: Payload) {
   const userId = body["user_id"];
   if (!userId) return fail("Missing user_id");
 
   const target = await getUser(userId);
   if (!target) return fail("User not found", 404);
-  if (target["is_super"] && !actor["is_super"]) return fail("Cannot edit a super admin", 403);
+  if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can edit staff accounts", 403);
 
   const patch: Row = {};
   if (body["full_name"] !== undefined) patch["full_name"] = body["full_name"];
-  if (body["verification_status"] !== undefined) {
+  // Verifying is its own permission; an unchanged status is not a change.
+  const verifies = body["verification_status"] !== undefined &&
+    (body["verification_status"] !== target["verification_status"] || (body["verification_note"] ?? "") !== (target["verification_note"] ?? ""));
+  if (verifies) {
+    if (!(await allowedTo(actor["id"], "users.verify"))) return fail("Your role cannot change verification", 403);
     if (["pending", "verified", "rejected"].includes(body["verification_status"])) {
       patch["verification_status"] = body["verification_status"];
     }
@@ -1695,42 +1714,60 @@ async function updateUser(actor: Row, body: Payload) {
     patch["permissions"] = out;
   }
 
-  // Roles: "user" and "admin" are built in; any role defined in Roles &
-  // permissions can also be assigned. A custom role grants admin-panel access
-  // (via user_roles) whenever it enables at least one admin module.
-  let roleChanged = false;
-  const wanted = body["role"];
-  const currentStaffRole = target["staff_role"] || target["role"];
-  if (wanted !== undefined && wanted !== currentStaffRole) {
-    if (!actor["is_super"]) return fail("Only a super admin can change roles", 403);
+  if (!Object.keys(patch).length) return ok({ ok: true, unchanged: true });
+  await mustWrite(admin.from("profiles").update(patch).eq("id", userId));
+  return ok();
+}
 
-    let grantsAdmin = wanted === "admin";
-    if (wanted !== "admin" && wanted !== "user") {
-      const { data: defined } = await admin
-        .from("roles")
-        .select("name, permissions")
-        .eq("name", wanted)
-        .maybeSingle();
-      if (!defined) return fail("Invalid role", 400);
-      grantsAdmin = Object.values((defined["permissions"] as Row) || {}).some(Boolean);
-    }
+/* --------------------------------- staff -------------------------------- */
 
-    if (grantsAdmin) {
-      await mustWrite(admin.from("user_roles").upsert({ user_id: userId, role: "admin" }, { onConflict: "user_id,role" }));
-    } else {
-      await mustWrite(admin.from("user_roles").delete().eq("user_id", userId).eq("role", "admin"));
-    }
-    patch["staff_role"] = wanted === "user" || wanted === "admin" ? null : wanted;
-    roleChanged = true;
-  }
+/** A role that can be given to staff. Super admin is never assigned from the site. */
+async function assignableRole(slug: unknown): Promise<Row | null> {
+  if (!slug || slug === "super_admin") return null;
+  const { data } = await admin.from("roles").select("id, slug, name").eq("slug", String(slug)).maybeSingle();
+  return data as Row | null;
+}
 
-  if (!Object.keys(patch).length && !roleChanged) return ok({ ok: true, unchanged: true });
-  if (Object.keys(patch).length) await admin.from("profiles").update(patch).eq("id", userId);
+/** Makes an account staff with this role (also used to restore removed access). */
+async function grantStaffAccess(userId: string, role: Row, extra: Row = {}) {
+  await mustWrite(admin.from("profiles").update({ account_type: "staff", staff_role: role["slug"], ...extra }).eq("id", userId));
+  await mustWrite(admin.from("user_roles").upsert({ user_id: userId, role: "admin" }, { onConflict: "user_id,role" }));
+}
+
+async function staffTarget(actor: Row, body: Payload): Promise<{ target?: Row; error?: Result }> {
+  if (!actor["is_super"]) return { error: fail("Only a super admin can manage staff", 403) };
+  if (!body["user_id"]) return { error: fail("Missing user_id") };
+  const target = await getUser(String(body["user_id"]));
+  if (!target || !isStaff(target)) return { error: fail("Staff account not found", 404) };
+  if (target["is_super"] || target["id"] === actor["id"]) return { error: fail("A super admin's access can't be changed here", 403) };
+  return { target };
+}
+
+/** Change a staff member's role, or give access back after it was removed. */
+async function setStaffRole(actor: Row, body: Payload) {
+  const { target, error } = await staffTarget(actor, body);
+  if (!target) return error!;
+  const role = await assignableRole(body["role"]);
+  if (!role) return fail("Choose a valid role");
+  // Removed access also suspended the account; a separate suspension stays.
+  const restoring = target["role"] !== "admin";
+  await grantStaffAccess(target["id"], role, restoring ? { paused: false } : {});
+  await logAdminAction(actor, restoring ? "staff_access_restored" : "staff_role_changed", "user", target["id"],
+    `${target["email"]}: ${target["staff_role"] || "none"} -> ${role["slug"]}`);
+  return ok();
+}
+
+/** Ends admin access. The account stays staff and suspended, never a customer. */
+async function removeStaffAccess(actor: Row, body: Payload) {
+  const { target, error } = await staffTarget(actor, body);
+  if (!target) return error!;
+  await mustWrite(admin.from("user_roles").delete().eq("user_id", target["id"]).eq("role", "admin"));
+  await mustWrite(admin.from("profiles").update({ account_type: "staff", staff_role: null, paused: true }).eq("id", target["id"]));
+  await logAdminAction(actor, "staff_access_removed", "user", target["id"], `${target["email"]}: ${target["staff_role"] || "none"}`);
   return ok();
 }
 
 async function pauseUser(actor: Row, body: Payload) {
-  if (!actor["is_super"]) return fail("Forbidden", 403);
   const userId = body["user_id"];
   if (!userId) return fail("Missing user_id");
   const pause = !!body["pause"];
@@ -1738,6 +1775,7 @@ async function pauseUser(actor: Row, body: Payload) {
   const target = await getUser(userId);
   if (!target) return fail("User not found", 404);
   if (target["is_super"]) return fail("Cannot suspend a super admin", 403);
+  if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can suspend staff", 403);
   if (userId === actor["id"]) return fail("Cannot suspend yourself");
 
   await mustWrite(admin.from("profiles").update({ paused: pause }).eq("id", userId));
@@ -1806,7 +1844,6 @@ async function grantBidCredits(actor: Row, body: Payload) {
 
 
 async function deleteUser(actor: Row, body: Payload) {
-  if (!actor["is_super"]) return fail("Forbidden", 403);
   const userId = body["user_id"];
   if (!userId) return fail("Missing user_id");
   if (userId === actor["id"]) return fail("Cannot delete yourself");
@@ -1814,6 +1851,7 @@ async function deleteUser(actor: Row, body: Payload) {
   const target = await getUser(userId);
   if (!target) return fail("User not found", 404);
   if (target["is_super"]) return fail("Cannot delete a super admin", 403);
+  if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can delete staff", 403);
 
   await admin.auth.admin.deleteUser(userId).catch(() => null);
   await mustWrite(admin.from("profiles").delete().eq("id", userId));
@@ -2019,7 +2057,7 @@ async function setUserPassword(actor: Row, body: Payload) {
   const target = await getUser(String(userId));
   if (!target) return fail("User not found", 404);
   if (target["is_super"] && !actor["is_super"]) return fail("Cannot edit a super admin", 403);
-  if (target["role"] === "admin" && !actor["is_super"]) return fail("Only a super admin can change a staff password", 403);
+  if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can change a staff password", 403);
 
   const { error } = await admin.auth.admin.updateUserById(String(userId), { password });
   if (error) return fail(error.message, 422);
@@ -2034,21 +2072,58 @@ async function setUserPassword(actor: Row, body: Payload) {
   return ok({ ok: true });
 }
 
+/**
+ * Invites a staff member with a role. Customers are never invited: they sign up.
+ * Everything is checked before the email goes out.
+ */
 async function inviteUser(actor: Row, body: Payload) {
-  const email = body["email"];
-  if (!email) return fail("Missing email");
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email);
+  if (!actor["is_super"]) return fail("Only a super admin can invite staff", 403);
+  const email = String(body["email"] || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address");
+  const role = await assignableRole(body["role"]);
+  if (!role) return fail("Choose a role for this staff member");
+
+  const { data: existing } = await admin.from("profiles").select("*").eq("email", email).maybeSingle();
+  if (existing) {
+    const { data: auth } = await admin.auth.admin.getUserById(existing["id"]);
+    const confirmed = !!auth?.user?.email_confirmed_at;
+    if (existing["account_type"] === "staff") {
+      if (confirmed) return fail("This person is already on the staff list");
+    } else {
+      // Whoever started an unconfirmed sign-up chose its password, and may not own the email.
+      if (!confirmed) return fail("This email has an unfinished customer sign-up. Delete it in Participants, then invite again.", 409);
+      if (await hasPlayed(existing["id"])) {
+        return fail("This customer has bids or wallet history, so they can't become staff. Invite them with a work email instead.", 409);
+      }
+      await grantStaffAccess(existing["id"], role);
+      await logAdminAction(actor, "staff_added", "user", existing["id"], `${email}: ${role["slug"]}`);
+      await emailUser(email, "You now have BidKita staff access",
+        `You were added to the BidKita team as ${role["name"]}. Sign in with your existing password here: /admin`);
+      return ok({ ok: true, converted: true });
+    }
+  }
+
+  // A new invitation, or a fresh link for one that was never accepted.
+  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: `${(Deno.env.get("SITE_URL") || "").replace(/\/+$/, "")}/reset-password`,
+  });
   if (error) return fail(error.message);
   const invitedId = data?.user?.id;
-  const role = body["role"];
-  if (invitedId && role && role !== "user") {
-    if (!actor["is_super"]) return fail("Only a super admin can invite staff with a role", 403);
-    // Reuse the same validation/assignment path as a role change so an invited
-    // staff member lands on exactly the same permissions as an existing one.
-    const res = await updateUser(actor, { user_id: invitedId, role });
-    if (res.status >= 400) return res;
-  }
-  return ok();
+  if (!invitedId) return fail("The invitation could not be created", 500);
+  await grantStaffAccess(invitedId, role, existing ? { paused: false } : {});
+  await logAdminAction(actor, "staff_invited", "user", invitedId, `${email}: ${role["slug"]}`);
+  return ok({ ok: true, resent: !!existing });
+}
+
+/** Any bid, wallet entry or auction seat. A failed check counts as "yes". */
+async function hasPlayed(userId: string) {
+  const head = { count: "exact", head: true };
+  const results = await Promise.all([
+    admin.from("bids").select("id", head).eq("user_id", userId),
+    admin.from("wallet_transactions").select("id", head).eq("user_id", userId),
+    admin.from("auctions").select("id", head).contains("subscriber_ids", [userId]),
+  ]);
+  return results.some((r: Row) => r.error || Number(r.count || 0) > 0);
 }
 
 async function sendEmail(_actor: Row, body: Payload) {
@@ -2644,6 +2719,7 @@ async function listRoleAccess() {
 
 /** Save a role's rank and which admin actions it may perform. */
 async function saveRoleAccess(actor: Row, body: Payload) {
+  if (!actor["is_super"]) return fail("Only a super admin can change roles", 403);
   const roleId = body["role_id"];
   if (!roleId) return fail("Missing role_id");
   const role = await getRow("roles", roleId);
@@ -2651,7 +2727,6 @@ async function saveRoleAccess(actor: Row, body: Payload) {
 
   if (body["level"] != null) {
     const level = Math.min(Math.max(Number(body["level"]) || 0, 0), 100);
-    if (level >= 100 && !actor["is_super"]) return fail("Only a super admin can grant top-level access", 403);
     await mustWrite(admin.from("roles").update({ level }).eq("id", roleId));
   }
 
@@ -2686,6 +2761,8 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   resolveRefund,
   updateFulfilment,
   inviteUser,
+  setStaffRole,
+  removeStaffAccess,
   sendEmail,
   createTestAuction,
   reconcileAuctionPayments,
@@ -2721,6 +2798,8 @@ const ACTION_CAPABILITY: Record<string, string> = {
   pauseUser: "users.suspend",
   deleteUser: "users.delete",
   inviteUser: "users.invite",
+  setStaffRole: "roles.manage",
+  removeStaffAccess: "roles.manage",
   grantBidCredits: "credits.grant",
   approveTopup: "payments.approve",
   setTopupRate: "fx.manage",
@@ -2768,7 +2847,7 @@ export async function runBackendFunction(
     if (name !== "placeBid" && name !== "joinAuction") return memberHandler(user, payload);
 
     // Anti-collusion: joining or submitting needs a confirmed email address.
-    if (user["role"] !== "admin" && !user["email_confirmed"]) return fail("email_not_verified", 403);
+    if (!user["email_confirmed"]) return fail("email_not_verified", 403);
 
     // Every bid/join attempt is audited with its latency, outcome and reason so
     // rare inconsistencies can be reconstructed after the fact.
@@ -2839,6 +2918,7 @@ export async function runBackendFunction(
 
   if (name === "listUsers" || ADMIN_HANDLERS[name] || name === "finalizeAuctions") {
     if (user["role"] !== "admin") return fail("Forbidden", 403);
+    if (user["paused"]) return fail("account_suspended", 403);
 
     // The role hierarchy in the database decides which admin actions this
     // staff member may perform. Super admins hold every capability.
