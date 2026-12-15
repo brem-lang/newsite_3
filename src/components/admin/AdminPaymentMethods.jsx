@@ -157,63 +157,44 @@ export default function AdminPaymentMethods() {
   const tabCount = (x) => methods.filter((y) => (y.currency || USD_TAB) === x.key).length;
 
   return (
-    <div className="space-y-5">
-      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
+    <div className="space-y-3">
+      {/* One toolbar: pick the currency, add a currency, add a method to it. */}
+      <div className="admin-page-header flex flex-wrap items-center gap-2">
+        {tabs.length > 0 && (
+          <SelectField
+            value={active?.key ?? ""}
+            onChange={(e) => setTab(e.target.value)}
+            aria-label={m.rateTitle}
+            className="h-9 min-w-[220px] max-w-sm rounded-lg border border-input bg-background px-3 text-sm"
+          >
+            {tabs.map((x) => {
+              const open = x.rate ? x.rate.enabled && x.rate.rate : true;
+              return (
+                <option key={x.key || "usd"} value={x.key}>
+                  {tabSign(x)} {tabTitle(x)}{x.rate?.name ? ` · ${x.rate.name}` : ""} · {m.methodCount.replace("{count}", tabCount(x))}{open ? "" : ` (${m.rateStatusClosed})`}
+                </option>
+              );
+            })}
+          </SelectField>
+        )}
         {canManageRates ? (
-          <Button variant="outline" onClick={() => setAddingCurrency(true)} className="gap-2"><Coins className="w-4 h-4" />{m.rateAdd}</Button>
+          <Button variant="outline" size="sm" onClick={() => setAddingCurrency(true)} className="gap-1.5 px-4 text-xs"><Coins className="w-3.5 h-3.5" />{m.rateAdd}</Button>
+        ) : null}
+        {active ? (
+          <Button size="sm" onClick={openNew} className="ms-auto gap-1.5 px-4 text-xs"><Plus className="w-3.5 h-3.5" />{m.addMethod}</Button>
         ) : null}
       </div>
 
-      {/* Currency tabs */}
-      {tabs.length > 0 ? (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={m.rateTitle}>
-          {tabs.map((x) => {
-            const on = active?.key === x.key;
-            const open = x.rate ? x.rate.enabled && x.rate.rate : true;
-            return (
-              <button
-                key={x.key || "usd"}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => setTab(x.key)}
-                className={cn(
-                  "flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-start transition-colors",
-                  on ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-secondary/60"
-                )}
-              >
-                <span className={cn("grid h-9 w-9 place-items-center rounded-lg font-display text-base font-extrabold", on ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
-                  {tabSign(x)}
-                </span>
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 text-sm font-bold">
-                    {tabTitle(x)}
-                    <span className={cn("h-2 w-2 rounded-full", open ? "bg-success" : "bg-muted-foreground/40")} aria-hidden="true" />
-                  </span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    {x.rate?.name ? `${x.rate.name} · ` : ""}{m.methodCount.replace("{count}", tabCount(x))}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
+      {tabs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground text-sm">{m.rateNotSet}</div>
-      )}
+      ) : null}
 
       {active ? (
-        <div className="space-y-4" role="tabpanel">
+        <div className="space-y-3" role="region" aria-label={m.methodsIn.replace("{currency}", tabTitle(active))}>
           {active.rate ? <CurrencyRateCard rate={active.rate} methodCount={tabMethods.filter((x) => x.enabled).length} /> : (
             <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">{m.usdTabNote}</p>
           )}
 
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-heading text-base font-semibold">
-              {m.methodsIn.replace("{currency}", tabTitle(active))}
-            </h3>
-            <Button size="sm" onClick={openNew} className="gap-1.5"><Plus className="w-4 h-4" />{m.addMethod}</Button>
-          </div>
 
           {tabMethods.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border p-8 text-center text-muted-foreground text-sm">{m.noMethodsIn.replace("{currency}", tabTitle(active))}</div>

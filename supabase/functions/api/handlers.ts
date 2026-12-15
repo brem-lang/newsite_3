@@ -1598,6 +1598,20 @@ async function listUsers(actor: Row, body: Payload = {}) {
   if (type === "staff" && !actor["is_super"]) return fail("Only a super admin can manage staff", 403);
   const idsOnly = body["idsOnly"] === true;
   const countsOnly = body["counts"] === true;
+  const countriesOnly = body["countries"] === true;
+  // Exact country filter (the Participants country dropdown); "all" / empty = any.
+  const country = body["country"] && body["country"] !== "all" ? String(body["country"]) : "";
+  // Registration date range (ISO timestamps from the admin date bar); invalid = ignored.
+  const isoOrEmpty = (v: unknown) => (v && !Number.isNaN(Date.parse(String(v))) ? new Date(String(v)).toISOString() : "");
+  const fromDate = isoOrEmpty(body["from"]);
+  const toDate = isoOrEmpty(body["to"]);
+  // Column sort from the admin table: "email" (A-Z) or "-email" (Z-A). Only
+  // these profile columns are accepted; anything else keeps newest first.
+  const SORTABLE = ["full_name", "email", "phone", "country", "created_date", "verification_status"];
+  const rawSort = String(body["sort"] || "");
+  const sortCol = rawSort.replace(/^-/, "");
+  const sortBy = SORTABLE.includes(sortCol) ? sortCol : "created_date";
+  const sortAsc = SORTABLE.includes(sortCol) ? !rawSort.startsWith("-") : false;
 
   // Signups older than the handle_new_user trigger get their profile row here
   // (one INSERT ... WHERE NOT EXISTS), on the unfiltered first page only.
@@ -1612,10 +1626,28 @@ async function listUsers(actor: Row, body: Payload = {}) {
     if (search) {
       q = q.or(["full_name", "email", "phone", "country"].map((c) => `${c}.ilike.%${search}%`).join(","));
     }
+    if (country) q = q.eq("country", country);
+    if (fromDate) q = q.gte("created_date", fromDate);
+    if (toDate) q = q.lte("created_date", toDate);
     if (only.length === 1) q = q.eq("verification_status", only[0]);
     else if (only.length > 1) q = q.in("verification_status", only);
-    return q.order("created_date", { ascending: false });
+    q = q.order(sortBy, { ascending: sortAsc, nullsFirst: false });
+    // Stable paging when many rows share a value (same country, status...).
+    return sortBy === "created_date" ? q : q.order("created_date", { ascending: false });
   };
+
+  if (countriesOnly) {
+    // Country dropdown: every distinct country on file for this account type.
+    const seen = new Set<string>();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await admin.from("profiles").select("country")
+        .eq("account_type", type).not("country", "is", null).order("country").range(from, from + 999);
+      if (error) return fail(error.message, 500);
+      (data || []).forEach((r: Row) => { const c = String(r["country"] || "").trim(); if (c) seen.add(c); });
+      if (!data || data.length < 1000) break;
+    }
+    return ok({ countries: [...seen].sort((a, b) => a.localeCompare(b)) });
+  }
 
   if (countsOnly) {
     // Verification stat cards: one head-only count per status.

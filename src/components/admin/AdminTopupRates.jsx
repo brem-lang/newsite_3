@@ -128,7 +128,7 @@ export function CurrencyRateCard({ rate, methodCount }) {
   const status = !rate.rate ? p.rateStatusNoRate : rate.enabled ? p.rateStatusOpen : p.rateStatusClosed;
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+    <section className="rounded-2xl border border-border bg-card p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-accent/25 bg-accent/10 font-display text-xl font-extrabold text-accent">

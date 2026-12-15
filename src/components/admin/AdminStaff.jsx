@@ -149,14 +149,14 @@ export default function AdminStaff() {
   if (staffQuery.isPending) return null;
 
   return (
-    <div className="space-y-6 admin-fill">
-      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
-        <Button onClick={() => setInvite({ email: "", role: "" })} className="gap-2"><UserPlus className="w-4 h-4" />{s.invite}</Button>
-      </div>
-
-      <div className="relative max-w-md">
-        <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.admin.users.search} className="ps-9" />
+    <div className="space-y-3 admin-fill">
+      <div className="admin-page-header flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.admin.users.search} className="h-9 rounded-lg ps-9" />
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">{total} {"staff"}</span>
+        <Button size="sm" onClick={() => setInvite({ email: "", role: "" })} className="ms-auto gap-1.5 px-4 text-xs"><UserPlus className="w-3.5 h-3.5" />{s.invite}</Button>
       </div>
 
       {total === 0 ? (

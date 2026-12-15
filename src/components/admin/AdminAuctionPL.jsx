@@ -203,43 +203,52 @@ export default function AdminAuctionPL() {
   /* ------------------------------- list view ------------------------------ */
   if (!selected) {
     return (
-      <div className="space-y-5">
-        <div className="relative max-w-sm">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={L.searchPlaceholder || "Search by title, winner or ID"}
-            className="ps-9"
-          />
+      // admin-fill / admin-table-card: the table fills the visible height (src/styles.css).
+      <div className="space-y-4 admin-fill">
+        <div className="admin-page-header flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={L.searchPlaceholder || "Search by title, winner or ID"}
+              className="h-9 rounded-lg ps-9"
+            />
+          </div>
+          <span className="text-xs text-muted-foreground tabular-nums">{list.total} {"auctions"}</span>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card overflow-hidden">
-          {listLoading ? null : list.total === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground">{L.empty || "No auctions found."}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {filtered.map((a) => (
-                <li key={a.id}>
-                  <button
-                    onClick={() => setSelected(a.id)}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-secondary/50 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{a.title || a.id.slice(0, 8)}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {(a.subscriber_ids || []).length} {L.participants || "participants"}
-                        {a.winner_name ? ` · ${L.winner || "Winner"}: ${a.winner_name}` : ""}
-                      </p>
-                    </div>
-                    <Badge variant="secondary" className="text-[10px] uppercase">{a.status}</Badge>
-                    <span className="text-xs text-muted-foreground shrink-0">{formatDateTime(a.created_date)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {list.total > 0 && <AdminPagination {...list.pagination} />}
+        <div className="admin-table-card rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="admin-table-scroll">
+            <table className="w-full text-sm">
+              <thead className="bg-secondary/50 text-muted-foreground">
+                <tr>
+                  <th className="text-start font-medium px-4 py-3">{L.auction || "Auction"}</th>
+                  <th className="text-start font-medium px-4 py-3 hidden sm:table-cell">{L.winner || "Winner"}</th>
+                  <th className="text-start font-medium px-4 py-3 hidden md:table-cell">{L.participantsCol || "Participants"}</th>
+                  <th className="text-start font-medium px-4 py-3">{"Status"}</th>
+                  <th className="text-end font-medium px-4 py-3 hidden md:table-cell">{"Created"}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {listLoading ? null : list.total === 0 ? (
+                  <tr><td colSpan={5} className="p-10 text-center text-muted-foreground">{L.empty || "No auctions found."}</td></tr>
+                ) : filtered.map((a) => (
+                  <tr key={a.id} onClick={() => setSelected(a.id)} className="cursor-pointer hover:bg-secondary/40 transition-colors">
+                    <td className="px-4 py-3 max-w-[320px]">
+                      <p className="font-medium truncate">{a.title || a.id.slice(0, 8)}</p>
+                      <p className="text-xs text-muted-foreground font-mono">{a.id.slice(0, 8)}</p>
+                    </td>
+                    <td className="px-4 py-3 hidden sm:table-cell max-w-[200px] truncate">{a.winner_name || <span className="text-muted-foreground">—</span>}</td>
+                    <td className="px-4 py-3 hidden md:table-cell tabular-nums">{(a.subscriber_ids || []).length}</td>
+                    <td className="px-4 py-3"><Badge variant="secondary" className="text-[10px] uppercase">{a.status}</Badge></td>
+                    <td className="px-4 py-3 text-end text-xs text-muted-foreground whitespace-nowrap hidden md:table-cell">{formatDateTime(a.created_date)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <AdminPagination {...list.pagination} />
         </div>
       </div>
     );

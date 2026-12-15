@@ -661,12 +661,13 @@ html {
   }
 }
 
-/* The floating scrollbar thumb drawn by <OverlayScrollbar />. */
+/* The floating scrollbar thumbs drawn by <OverlayScrollbar /> (vertical and
+   horizontal; it sets width/height for each). */
 .overlay-scrollbar {
   position: fixed;
   top: 0;
   left: 0;
-  width: 6px;
+  width: 0;
   height: 0;
   border-radius: 9999px;
   background: hsl(var(--muted-foreground) / 0.45);
@@ -701,28 +702,9 @@ html {
 /* ------------------------------------------------------------------ */
 .admin-table-scroll {
   overflow-x: auto;
-  /* Native scrollbars are hidden site-wide and <OverlayScrollbar /> only
-     draws a vertical one, so a wide table would scroll sideways with no bar
-     to grab. Admin tables get a thin native horizontal bar back (it only
-     shows when the table is wider than its card). Firefox can't show one
-     axis alone, so it gets thin bars on both. */
-  scrollbar-width: thin;
-  scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
-}
-.admin-table-scroll::-webkit-scrollbar {
-  display: block;
-  width: 0;
-  height: 8px;
-}
-.admin-table-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.admin-table-scroll::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background: hsl(var(--muted-foreground) / 0.45);
-}
-.admin-table-scroll::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.75);
+  /* No native bars here either: <OverlayScrollbar /> draws a floating thumb
+     on the bottom edge when the table is wider than its card (and one on the
+     right edge for vertical scrolling), only while the mouse is over it. */
 }
 .admin-table-scroll table {
   font-size: 0.875rem;
@@ -864,6 +846,9 @@ html {
     z-index: 20;
     margin-top: -1rem;
     margin-inline: -1rem;
+    /* No gap under the bar (overrides the panel's space-y): its own padding
+       already separates it from the content. */
+    margin-bottom: 0;
     padding: 0.75rem 1rem;
     background: hsl(var(--background) / 0.9);
     -webkit-backdrop-filter: blur(20px);

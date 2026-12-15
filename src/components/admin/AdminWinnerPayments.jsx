@@ -126,14 +126,8 @@ export default function AdminWinnerPayments() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
-        <Button variant="outline" size="sm" className="gap-2" onClick={load} disabled={loading}>
-          <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
-          {t.admin.refresh || "Refresh"}
-        </Button>
-      </div>
-
+    // admin-fill / admin-table-card: the table fills the visible height (src/styles.css).
+    <div className="space-y-3 admin-fill">
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label={t.admin.winnerPayments?.awaiting || "Awaiting payment"} value={formatMoney(Number(totals.pending))} tone="amber" />
         <Stat label={t.admin.winnerPayments?.collected || "Collected"} value={formatMoney(Number(totals.paid))} tone="emerald" />
@@ -141,74 +135,93 @@ export default function AdminWinnerPayments() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.admin.search || "Search"} className="ps-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.admin.search || "Search"} className="h-9 rounded-lg ps-9" />
         </div>
         {["all", ...STATUSES].map((s) => (
-          <Button key={s} size="sm" variant={status === s ? "default" : "outline"} onClick={() => setStatus(s)}>
+          <Button key={s} size="sm" variant={status === s ? "default" : "outline"} className="px-4 text-xs capitalize" onClick={() => setStatus(s)}>
             {s === "all" ? (t.admin.all || "All") : s}
           </Button>
         ))}
+        <div className="ms-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5 px-4 text-xs" onClick={load} disabled={loading}>
+            <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+            {t.admin.refresh || "Refresh"}
+          </Button>
+        </div>
       </div>
 
-      {loading ? (
-        <div className="h-40 grid place-items-center">
-          <div className="w-8 h-8 border-4 border-muted border-t-foreground rounded-full animate-spin" />
+      <div className="admin-table-card rounded-2xl border border-border bg-card overflow-hidden">
+        <div className="admin-table-scroll">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/50 text-muted-foreground">
+              <tr>
+                <th className="text-start font-medium px-4 py-3">{t.admin.fulfilment?.colAuction || "Auction"}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.fulfilment?.colWinner || "Winner"}</th>
+                <th className="text-end font-medium px-4 py-3">{t.admin.winnerPayments?.amount || "Amount"}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.fields?.status || "Status"}</th>
+                <th className="text-start font-medium px-4 py-3 hidden lg:table-cell">{t.admin.winnerPayments?.paidCol || "Paid on / reference"}</th>
+                <th className="text-end font-medium px-4 py-3">{t.admin.actions}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {loading ? (
+                <tr><td colSpan={6} className="p-10 text-center text-muted-foreground">Loading…</td></tr>
+              ) : total === 0 ? (
+                <tr><td colSpan={6} className="p-10 text-center text-muted-foreground">{t.admin.winnerPayments?.empty || "No winner payments yet."}</td></tr>
+              ) : filtered.map((r) => {
+                const u = users[r.user_id];
+                const a = auctions[r.auction_id];
+                return (
+                  <tr key={r.id} className="hover:bg-secondary/30">
+                    <td className="px-4 py-3 max-w-[260px]">
+                      <p className="font-medium truncate">
+                        {a?.title || (isLabelLoading(auctions, r.auction_id) ? <LabelPlaceholder className="w-40" /> : r.auction_id)} <TestBadge show={a?.is_test} />
+                      </p>
+                      <p className="text-xs text-muted-foreground">{t.admin.winnerPayments?.round || "Round"} {r.round}</p>
+                    </td>
+                    <td className="px-4 py-3 max-w-[200px] truncate">
+                      {u?.full_name || u?.email || (isLabelLoading(users, r.user_id) ? <LabelPlaceholder /> : r.user_id)}
+                    </td>
+                    <td className="px-4 py-3 text-end font-semibold tabular-nums whitespace-nowrap">{formatMoney(Number(r.amount || 0))}</td>
+                    <td className="px-4 py-3"><StatusBadge status={r.status} t={t} /></td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground hidden lg:table-cell">
+                      {r.status === "paid" && (r.paid_at || r.paid_reference) ? (
+                        <>
+                          {r.paid_at && <span className="block whitespace-nowrap">{new Date(r.paid_at).toLocaleString("en-GB")}</span>}
+                          {r.paid_reference && <span className="block font-mono">{r.paid_reference}</span>}
+                        </>
+                      ) : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button size="iconSm" variant="ghost" title={t.admin.winnerPayments?.copyLink || "Copy payment link"} aria-label={t.admin.winnerPayments?.copyLink || "Copy payment link"}
+                          onClick={() => copyLink(r)}>
+                          <Copy className="w-4 h-4" />
+                        </Button>
+                        {r.status === "pending" && (
+                          <>
+                            <PaymentReminderButton payment={r} auction={a} className="text-xs" />
+                            <Button size="sm" className="gap-1.5 text-xs" disabled={busy} onClick={() => { setPayDialog(r); setForm({ reference: "", note: "" }); }}>
+                              <CheckCircle2 className="w-3.5 h-3.5" />{t.admin.winnerPayments?.markPaid || "Mark as paid"}
+                            </Button>
+                            <Button size="iconSm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => voidWin(r)}
+                              title={t.admin.winnerPayments?.voidWin || "Void & promote runner-up"} aria-label={t.admin.winnerPayments?.voidWin || "Void & promote runner-up"}>
+                              <XCircle className="w-4 h-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      ) : total === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
-          {t.admin.winnerPayments?.empty || "No winner payments yet."}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((r) => {
-            const u = users[r.user_id];
-            const a = auctions[r.auction_id];
-            return (
-              <div key={r.id} className="rounded-2xl border border-border bg-card p-4 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold truncate">{a?.title || (isLabelLoading(auctions, r.auction_id) ? <LabelPlaceholder className="w-40" /> : r.auction_id)} <TestBadge show={a?.is_test} /></p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {u?.full_name || u?.email || (isLabelLoading(users, r.user_id) ? <LabelPlaceholder /> : r.user_id)} · {t.admin.winnerPayments?.round || "Round"} {r.round}
-                    </p>
-                  </div>
-                  <div className="text-end">
-                    <p className="font-heading text-lg font-bold">{formatMoney(Number(r.amount || 0))}</p>
-                    <StatusBadge status={r.status} t={t} />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" className="gap-2" onClick={() => copyLink(r)}>
-                    <Copy className="w-4 h-4" />{t.admin.winnerPayments?.copyLink || "Copy payment link"}
-                  </Button>
-                  {r.status === "pending" && (
-                    <>
-                      <PaymentReminderButton payment={r} auction={a} />
-                      <Button size="sm" className="gap-2" disabled={busy} onClick={() => { setPayDialog(r); setForm({ reference: "", note: "" }); }}>
-                        <CheckCircle2 className="w-4 h-4" />{t.admin.winnerPayments?.markPaid || "Mark as paid"}
-                      </Button>
-                      <Button size="sm" variant="outline" className="gap-2 text-destructive" disabled={busy} onClick={() => voidWin(r)}>
-                        <XCircle className="w-4 h-4" />{t.admin.winnerPayments?.voidWin || "Void & promote runner-up"}
-                      </Button>
-                    </>
-                  )}
-                </div>
-
-                {r.status === "paid" && (r.paid_reference || r.paid_at) && (
-                  <p className="text-xs text-muted-foreground">
-                    {r.paid_at ? new Date(r.paid_at).toLocaleString("en-GB") : ""}
-                    {r.paid_reference ? ` · ${r.paid_reference}` : ""}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-          <div className="rounded-2xl border border-border bg-card"><AdminPagination {...pagination} /></div>
-        </div>
-      )}
+        <AdminPagination {...pagination} />
+      </div>
 
       <Dialog open={!!payDialog} onOpenChange={(o) => !o && setPayDialog(null)}>
         <DialogContent>
@@ -259,7 +272,7 @@ function StatusBadge({ status, t }) {
   const s = map[status] || map.pending;
   const Icon = s.icon;
   return (
-    <span className={cn("inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full mt-1", s.cls)}>
+    <span className={cn("inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap", s.cls)}>
       <Icon className="w-3 h-3" />{s.label}
     </span>
   );

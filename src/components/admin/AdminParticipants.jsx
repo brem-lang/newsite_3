@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { Search, PauseCircle, PlayCircle, Gift } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useStaffCan, adminUserListQuery, fetchAdminUserIds, ADMIN_USER_LIST_KEY, adminLookups, warmAdmin } from "@/lib/queries/admin";
+import { useStaffCan, adminUserListQuery, adminUserCountriesQuery, fetchAdminUserIds, ADMIN_USER_LIST_KEY, adminLookups, warmAdmin } from "@/lib/queries/admin";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import ParticipantDetailDialog from "@/components/admin/ParticipantDetailDialog";
 import ParticipantActions, { ParticipantMenu } from "@/components/admin/ParticipantActions";
 import AdminPagination from "@/components/admin/AdminPagination";
+import { ColumnsMenu, SortHeader, useTableColumns } from "@/components/admin/AdminColumns";
+import DateRangeBar, { rangeFor } from "@/components/admin/DateRangeBar";
 
 
 const statusStyle = {
@@ -34,13 +36,21 @@ export default function AdminParticipants() {
   const can = useStaffCan();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [countryFilter, setCountryFilter] = useState("all");
+  // Registration date range (Today, This week, Custom...); "all" by default.
+  const [range, setRange] = useState(() => rangeFor("all"));
+  const fromIso = range.from ? range.from.toISOString() : "";
+  const toIso = range.to ? range.to.toISOString() : "";
+  const { data: countries = NONE } = useQuery(adminUserCountriesQuery());
+  // Server-side column sort ("email" / "-email"); "" = newest first.
+  const [sort, setSort] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const search = useDebouncedValue(query.trim());
-  useEffect(() => { setPage(1); }, [search, statusFilter, pageSize]);
+  useEffect(() => { setPage(1); }, [search, statusFilter, countryFilter, fromIso, toIso, pageSize, sort]);
 
   // Search, filters and paging all run on the server (listUsers).
-  const listParams = { page, pageSize, search, status: statusFilter };
+  const listParams = { page, pageSize, search, status: statusFilter, ...(countryFilter !== "all" ? { country: countryFilter } : {}), ...(fromIso ? { from: fromIso } : {}), ...(toIso ? { to: toIso } : {}), ...(sort ? { sort } : {}) };
   const usersQuery = useQuery(adminUserListQuery(listParams));
   const visible = usersQuery.data?.users ?? NONE;
   const total = usersQuery.data?.total ?? 0;
@@ -103,7 +113,7 @@ export default function AdminParticipants() {
   // Every match across all pages, fetched as ids only.
   const selectAllFiltered = async () => {
     try {
-      const ids = await fetchAdminUserIds({ search, status: statusFilter });
+      const ids = await fetchAdminUserIds({ search, status: statusFilter, country: countryFilter, from: fromIso, to: toIso });
       setPicked(new Set(ids));
     } catch (e) {
       toast.error(e.message || "Error");
@@ -132,20 +142,61 @@ export default function AdminParticipants() {
 
 
 
-  if (loading) return null;
-
   const st = t.admin.participants;
   const vSt = t.admin.verification.status;
+  // Columns staff can hide / reorder (saved per browser). sortKey = server sort.
+  const columnDefs = useMemo(() => [
+    { id: "name", label: st.colName, sortKey: "full_name" },
+    { id: "email", label: st.colEmail, sortKey: "email" },
+    { id: "phone", label: st.colPhone, sortKey: "phone" },
+    { id: "country", label: st.colCountry, sortKey: "country" },
+    { id: "ip", label: st.colIp },
+    { id: "registered", label: st.colRegistered, sortKey: "created_date" },
+    { id: "status", label: st.colStatus, sortKey: "verification_status" },
+    { id: "notes", label: st.colNotes },
+  ], [st]);
+  const table = useTableColumns("admin.participants.columns", columnDefs);
+
+  if (loading) return null;
+
+  const cell = (id, u) => {
+    const v = u.verification_status || "pending";
+    switch (id) {
+      case "name": return <td key={id} className="px-4 py-3 font-medium whitespace-nowrap">{u.full_name || u.email?.split("@")[0] || "—"}</td>;
+      case "email": return <td key={id} className="px-4 py-3 text-muted-foreground truncate max-w-[220px]">{u.email || "—"}</td>;
+      case "phone": return <td key={id} className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.phone || "—"}</td>;
+      case "country": return <td key={id} className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.country || "—"}</td>;
+      case "ip": return <td key={id} className="px-4 py-3 text-muted-foreground font-mono text-xs whitespace-nowrap">{u.ip || "—"}</td>;
+      case "registered": return <td key={id} className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.created_date ? new Date(u.created_date).toLocaleDateString("en-GB") : "—"}</td>;
+      case "status": return (
+        <td key={id} className="px-4 py-3">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className={cn("inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full", statusStyle[v])}>{vSt[v]}</span>
+            {u.paused && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/15 text-destructive">
+                <PauseCircle className="w-3 h-3" />{t.admin.users.pausedBadge}
+              </span>
+            )}
+          </div>
+        </td>
+      );
+      case "notes": return <td key={id} className="px-4 py-3 text-muted-foreground">{noteCounts[u.id] ? `${noteCounts[u.id]}` : "—"}</td>;
+      default: return null;
+    }
+  };
 
   return (
-    <div className="space-y-6 admin-fill">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full sm:max-w-md">
+    <div className="space-y-3 admin-fill">
+      {/* Sticky toolbar: date range on top, search + filters under it. */}
+      <div className="admin-page-header space-y-2">
+      <DateRangeBar value={range} onChange={setRange} onRefresh={load} refreshing={usersQuery.isFetching} />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={st.search} className="ps-9" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={st.search} className="h-9 rounded-lg ps-9" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[180px]"><SelectValue placeholder={st.filterStatus} /></SelectTrigger>
+          <SelectTrigger size="sm" className="w-[180px]"><SelectValue placeholder={st.filterStatus} /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{st.all}</SelectItem>
             <SelectItem value="pending">{vSt.pending}</SelectItem>
@@ -153,6 +204,15 @@ export default function AdminParticipants() {
             <SelectItem value="rejected">{vSt.rejected}</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={countryFilter} onValueChange={setCountryFilter}>
+          <SelectTrigger size="sm" className="w-[180px]"><SelectValue placeholder={st.colCountry} /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{"All countries"}</SelectItem>
+            {countries.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <div className="ms-auto"><ColumnsMenu table={table} /></div>
+      </div>
       </div>
 
       {canGrant && picked.size > 0 && (
@@ -162,7 +222,7 @@ export default function AdminParticipants() {
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>{st.bulk.clear}</Button>
           <div className="flex-1" />
           <Select value={bulkAuction} onValueChange={setBulkAuction}>
-            <SelectTrigger className="w-[240px]"><SelectValue placeholder={st.bulk.pickAuction} /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-[240px]"><SelectValue placeholder={st.bulk.pickAuction} /></SelectTrigger>
             <SelectContent>
               {auctions.map((a) => (
                 <SelectItem key={a.id} value={a.id}>{a.title} — {a.status}</SelectItem>
@@ -172,10 +232,10 @@ export default function AdminParticipants() {
           <Input
             type="number" min="1" max="100" value={bulkCount}
             onChange={(e) => setBulkCount(e.target.value)}
-            className="w-20" aria-label={st.bulk.bids}
+            className="h-9 w-20 rounded-lg" aria-label={st.bulk.bids}
           />
-          <Button size="sm" disabled={granting} onClick={grantFreeBids} className="gap-1.5">
-            <Gift className="w-4 h-4" />{granting ? st.bulk.granting : st.bulk.grant}
+          <Button size="sm" disabled={granting} onClick={grantFreeBids} className="gap-1.5 px-4 text-xs">
+            <Gift className="w-3.5 h-3.5" />{granting ? st.bulk.granting : st.bulk.grant}
           </Button>
         </div>
       )}
@@ -187,49 +247,26 @@ export default function AdminParticipants() {
           {/* Ten columns don't fit narrow screens: the table keeps a minimum
               width and scrolls sideways inside the card instead of squashing. */}
           <div className="admin-table-scroll overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[1100px] text-sm [&_th]:whitespace-nowrap">
+            <table className={cn("w-full text-sm [&_th]:whitespace-nowrap", table.columns.length > 5 ? "min-w-[1100px]" : "min-w-[760px]")}>
               <thead className="bg-secondary/50 text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 w-10">
                     <Checkbox checked={allVisiblePicked} onCheckedChange={toggleAllVisible} aria-label={st.bulk.selectAll} />
                   </th>
-                  <th className="text-start font-medium px-4 py-3">{st.colName}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colEmail}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colPhone}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colCountry}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colIp}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colRegistered}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colStatus}</th>
-                  <th className="text-start font-medium px-4 py-3">{st.colNotes}</th>
+                  {table.columns.map((c) => (
+                    <SortHeader key={c.id} label={c.label} sortKey={c.sortKey} sort={sort} onSort={setSort} />
+                  ))}
                   <th className="text-end font-medium px-4 py-3">{st.colActions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {visible.map((u) => {
-                  const v = u.verification_status || "pending";
                   return (
                     <tr key={u.id} className={cn("hover:bg-secondary/30", picked.has(u.id) && "bg-primary/5")}>
                       <td className="px-4 py-3">
                         <Checkbox checked={picked.has(u.id)} onCheckedChange={() => toggleOne(u.id)} aria-label={u.email || u.id} />
                       </td>
-                      <td className="px-4 py-3 font-medium whitespace-nowrap">{u.full_name || u.email?.split("@")[0] || "—"}</td>
-
-                      <td className="px-4 py-3 text-muted-foreground truncate max-w-[180px]">{u.email || "—"}</td>
-                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.phone || "—"}</td>
-                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.country || "—"}</td>
-                      <td className="px-4 py-3 text-muted-foreground font-mono text-xs whitespace-nowrap">{u.ip || "—"}</td>
-                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{u.created_date ? new Date(u.created_date).toLocaleDateString("en-GB") : "—"}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span className={cn("inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full", statusStyle[v])}>{vSt[v]}</span>
-                          {u.paused && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-destructive/15 text-destructive">
-                              <PauseCircle className="w-3 h-3" />{t.admin.users.pausedBadge}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{noteCounts[u.id] ? `${noteCounts[u.id]}` : "—"}</td>
+                      {table.columns.map((c) => cell(c.id, u))}
                       <td className="px-4 py-3 text-end">
                         <div className="flex items-center justify-end gap-2">
                           {can("users.suspend") && <Button

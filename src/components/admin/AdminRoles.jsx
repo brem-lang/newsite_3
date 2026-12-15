@@ -163,7 +163,7 @@ export default function AdminRoles() {
   return (
     <div className="space-y-4 admin-fill">
       <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
-        <Button onClick={openNew}><Plus className="w-4 h-4" /> {"Add role"}</Button>
+        <Button size="sm" onClick={openNew} className="gap-1.5 px-4 text-xs"><Plus className="w-3.5 h-3.5" /> {"Add role"}</Button>
       </div>
 
       {loading ? (

@@ -82,7 +82,7 @@ export default function AdminCoupons() {
   return (
     <div className="space-y-6">
       <div className="admin-page-header flex flex-wrap items-center justify-end gap-2">
-        <Button onClick={openNew} className="gap-2"><Plus className="w-4 h-4" /> {t.admin.coupons.new}</Button>
+        <Button size="sm" onClick={openNew} className="gap-1.5 px-4 text-xs"><Plus className="w-3.5 h-3.5" /> {t.admin.coupons.new}</Button>
       </div>
 
       {loading ? null : items.length === 0 ? (

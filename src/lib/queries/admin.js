@@ -218,11 +218,23 @@ export const adminUserListQuery = (params = DEFAULT_USER_LIST) => {
 };
 
 /** Every user id matching the filters (for "select all matching"), not just one page. */
-export const fetchAdminUserIds = async ({ search = "", status = "all" } = {}) => {
-  const res = await base44.functions.invoke("listUsers", { search, status, idsOnly: true });
+export const fetchAdminUserIds = async ({ search = "", status = "all", country = "all", from, to } = {}) => {
+  const res = await base44.functions.invoke("listUsers", { search, status, country, ...(from ? { from } : {}), ...(to ? { to } : {}), idsOnly: true });
   if (res.data?.error) throw new Error(res.data.error);
   return res.data?.ids || [];
 };
+
+/** Distinct participant countries, for the Participants country filter. */
+export const adminUserCountriesQuery = () =>
+  queryOptions({
+    queryKey: [...ADMIN_USER_LIST_KEY, "countries"],
+    queryFn: async () => {
+      const res = await base44.functions.invoke("listUsers", { countries: true });
+      if (res.data?.error) throw new Error(res.data.error);
+      return res.data?.countries || [];
+    },
+    staleTime: 5 * 60_000,
+  });
 
 /* ------------------------- server-paged admin tables ------------------------- */
 

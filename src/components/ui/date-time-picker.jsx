@@ -42,6 +42,8 @@ const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
  *   (use toLocalInput / fromLocalInput to convert to and from the database).
  *   disablePast: days before today can't be picked.
  *   defaultTime: the time used when a day is picked first (default 23:59).
+ *   triggerClassName: extra classes for the button (e.g. a smaller height).
+ *   labelPrefix: text shown before the date on the button ("From:").
  */
 export function DateTimePicker({
   id,
@@ -52,6 +54,8 @@ export function DateTimePicker({
   defaultTime = "23:59",
   clearable = true,
   className,
+  triggerClassName,
+  labelPrefix = "",
 }) {
   const [open, setOpen] = React.useState(false);
   const selected = parseLocal(value);
@@ -78,11 +82,12 @@ export function DateTimePicker({
             className={cn(
               "w-full justify-start gap-2 font-normal",
               clearable && selected && "pr-9",
-              !selected && "text-muted-foreground"
+              !selected && "text-muted-foreground",
+              triggerClassName
             )}
           >
             <CalendarDays className="h-4 w-4 shrink-0 opacity-70" />
-            <span className="truncate">{label}</span>
+            <span className="truncate">{labelPrefix ? `${labelPrefix} ` : ""}{label}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-auto p-0">

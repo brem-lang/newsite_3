@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Mail, CheckCircle2, Users, Bell, Phone, Copy } from "lucide-react";
+import { Mail, CheckCircle2, Users, Bell, Phone, Copy, ChevronDown } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAdminBidsByAuctions, useAdminPage, useAdminUserMap, useAdminUsersByIds, useAdminWinnerPaymentsByAuctions, winnerPaymentFor, winnerPaymentsByAuctionsQuery, adminPageQuery, firstPage, warmAdmin, warmLabels, isLabelLoading, isLookupLoading } from "@/lib/queries/admin";
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
@@ -44,6 +44,7 @@ export default function AdminResults() {
   const { t } = useI18n();
   const table = useAdminPage("Auction", adminKeys.resultsPage, RESULTS, { initialPageSize: PAGE_SIZE });
   const { rows: ended, isPending: loading } = table;
+  const total = table.total;
   const load = () => table.refresh();
   // Full winner profiles (email, phone) for just this page.
   const users = useAdminUsersByIds(ended.map((a) => a.winner_id), "*");
@@ -52,12 +53,20 @@ export default function AdminResults() {
   const payments = useAdminWinnerPaymentsByAuctions(ended.filter((a) => a.winner_id).map((a) => a.id));
   // No-winner rows: their bids say WHY (no numbers at all vs every number cancelled).
   const { bids: noWinnerBids, loading: reasonsLoading } = useAdminBidsByAuctions(ended.filter((a) => !a.winner_id).map((a) => a.id));
+
   const reasonText = (a) => t.results.noWinnerReason[noWinnerReason(a, noWinnerBids)] || t.admin.results.noWinner;
   const qc = useQueryClient();
   const askConfirm = useConfirm();
   const [contact, setContact] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ subject: "", body: "" });
+  // Accordion: which rows show their details (contact, reason, bid log).
+  const [openIds, setOpenIds] = useState(() => new Set());
+  const toggle = (id) => setOpenIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
 
   // Same server action as Winner payments: updates the payment record and
@@ -106,84 +115,129 @@ export default function AdminResults() {
   if (loading) return null;
 
   return (
-    <div className="space-y-6">
-      {table.total === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">{t.admin.results.empty}</div>
-      ) : (
-        <div className="grid lg:grid-cols-2 gap-5">
-          {ended.map((a) => {
-            const u = users[a.winner_id];
-            const filled = a.subscriber_ids?.length || 0;
-            const payment = a.winner_id ? winnerPaymentFor(payments, a.id, a.winner_id) : null;
-            // Paid on the payment record, or (older wins) on the auction.
-            const paid = payment ? payment.status === "paid" : !!a.paid;
-            // Until this page's payment records arrive, don't guess paid/unpaid.
-            const payLoading = !!a.winner_id && isLookupLoading(payments);
-            const winnerLoading = isLabelLoading(users, a.winner_id);
-            return (
-              <div key={a.id} className="rounded-2xl border border-border bg-card overflow-hidden">
-                <div className="p-5 space-y-4">
-                <div className="flex items-start justify-between gap-3">
+    // admin-fill / admin-table-card: the table fills the visible height (src/styles.css).
+    <div className="space-y-4 admin-fill">
+      <div className={cn("admin-table-card rounded-2xl border border-border bg-card overflow-hidden", table.isPlaceholderData && "opacity-60")}>
+        <div className="admin-table-scroll">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary/50 text-muted-foreground">
+              <tr>
+                <th className="w-10 px-2 py-3" aria-hidden="true" />
+                <th className="text-start font-medium px-4 py-3">{t.admin.fulfilment?.colAuction || "Auction"}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.results.winner}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.results.winningBid}</th>
+                <th className="text-start font-medium px-4 py-3 hidden md:table-cell">{t.admin.results.participants}</th>
+                <th className="text-start font-medium px-4 py-3">{t.admin.fields?.status || "Status"}</th>
+                <th className="text-end font-medium px-4 py-3">{t.admin.actions}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {total === 0 ? (
+                <tr><td colSpan={7} className="p-12 text-center text-muted-foreground">{t.admin.results.empty}</td></tr>
+              ) : ended.map((a) => {
+                const u = users[a.winner_id];
+                const filled = a.subscriber_ids?.length || 0;
+                const payment = a.winner_id ? winnerPaymentFor(payments, a.id, a.winner_id) : null;
+                // Paid on the payment record, or (older wins) on the auction.
+                const paid = payment ? payment.status === "paid" : !!a.paid;
+                // Until this page's payment records arrive, don't guess paid/unpaid.
+                const payLoading = !!a.winner_id && isLookupLoading(payments);
+                const winnerLoading = isLabelLoading(users, a.winner_id);
+                const open = openIds.has(a.id);
+                const canCollect = a.winner_id && !payLoading && !paid && payment?.status === "pending";
+                const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+                return (
+                  <React.Fragment key={a.id}>
+                    <tr
+                      onClick={() => toggle(a.id)}
+                      aria-expanded={open}
+                      className={cn("cursor-pointer transition-colors", open ? "bg-secondary/40" : "hover:bg-secondary/30")}
+                    >
+                      <td className="px-2 py-3 text-center">
+                        <ChevronDown className={cn("w-4 h-4 mx-auto text-muted-foreground transition-transform", open && "rotate-180")} />
+                      </td>
+                      <td className="px-4 py-3 max-w-[260px]">
+                        <p className="font-medium truncate">{a.title} <TestBadge show={a.is_test} /></p>
+                        <p className="text-xs text-muted-foreground">{t.admin.results.endedAt}: {a.end_time ? new Date(a.end_time).toLocaleDateString("en-GB") : "—"}</p>
+                      </td>
+                      <td className="px-4 py-3 max-w-[200px]">
+                        {a.winner_id ? (
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{u ? (u.full_name || u.email) : winnerLoading ? <LabelPlaceholder /> : "—"}</span>
+                            {a.winner_notified && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" aria-label={t.admin.results.notified} />}
+                          </span>
+                        ) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums font-semibold">{a.winner_id ? formatMoney(a.current_price || 0) : "—"}</td>
+                      <td className="px-4 py-3 tabular-nums hidden md:table-cell">{filled}</td>
+                      <td className="px-4 py-3">
+                        {payLoading ? (
+                          <LabelPlaceholder className="w-16 h-6" />
+                        ) : a.winner_id ? (
+                          <span className={cn("text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap", paid ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
+                            {paid ? t.admin.results.paid : t.admin.results.unpaid}
+                          </span>
+                        ) : (
+                          // No winner, so there is nothing to pay.
+                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-muted text-muted-foreground whitespace-nowrap">
+                            {t.results.noWinner}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                          {a.winner_id && (
+                            <Button size="icon" variant="ghost" className="h-8 w-8" title={t.admin.results.contactWinner} aria-label={t.admin.results.contactWinner}
+                              onClick={stop(() => { setContact({ auction: a, winner: u }); setMsg({ subject: `${t.admin.results.title}: ${a.title}`, body: "" }); })}>
+                              <Mail className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {canCollect && (
+                            <>
+                              <PaymentReminderButton payment={payment} auction={a} className="h-8 text-xs" />
+                              <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={stop(() => markPaid(a, payment))}><CheckCircle2 className="w-3.5 h-3.5" />{t.admin.results.markPaid}</Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
 
-                  <div className="min-w-0">
-                    <h3 className="font-heading text-lg font-semibold truncate">{a.title} <TestBadge show={a.is_test} /></h3>
-                    <p className="text-xs text-muted-foreground">{t.admin.results.endedAt}: {a.end_time ? new Date(a.end_time).toLocaleDateString("en-GB") : "—"}</p>
-                  </div>
-                  {payLoading ? (
-                    <LabelPlaceholder className="w-16 h-6 shrink-0" />
-                  ) : a.winner_id ? (
-                    <span className={cn("shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full", paid ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
-                      {paid ? t.admin.results.paid : t.admin.results.unpaid}
-                    </span>
-                  ) : (
-                    // No winner, so there is nothing to pay.
-                    <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-muted text-muted-foreground">
-                      {t.results.noWinner}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 text-sm">
-                  <Field label={t.admin.results.winner} value={u ? (u.full_name || u.email) : winnerLoading ? <LabelPlaceholder /> : "—"} />
-                  <Field label={t.admin.results.winningBid} value={formatMoney((a.current_price || 0))} />
-                  <Field label={t.admin.results.participants} value={filled} />
-                </div>
-
-                {!a.winner_id && (
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {reasonsLoading ? <LabelPlaceholder className="w-64" /> : reasonText(a)}
-                  </p>
-                )}
-
-                {/* Winner's contact details, so staff can reach them directly. */}
-                {a.winner_id && u ? <WinnerContact user={u} t={t} /> : null}
-
-                {a.winner_notified && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="w-3.5 h-3.5" />{t.admin.results.notified}</span>}
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {a.winner_id && (
-                    <Button size="sm" variant="outline" className="gap-2" onClick={() => { setContact({ auction: a, winner: u }); setMsg({ subject: `${t.admin.results.title}: ${a.title}`, body: "" }); }}>
-                      <Mail className="w-4 h-4" />{t.admin.results.contactWinner}
-                    </Button>
-                  )}
-                  {a.winner_id && !payLoading && !paid && payment?.status === "pending" && (
-                    <>
-                      <PaymentReminderButton payment={payment} auction={a} />
-                      <Button size="sm" className="gap-2" onClick={() => markPaid(a, payment)}><CheckCircle2 className="w-4 h-4" />{t.admin.results.markPaid}</Button>
-                    </>
-                  )}
-                </div>
-                </div>
-                <AuctionBidsLog auction={a} users={bidders} />
-              </div>
-
-            );
-          })}
+                    {open && (
+                      <tr className="bg-secondary/20">
+                        <td colSpan={7} className="p-0">
+                          <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+                            <div className="space-y-3">
+                              {a.winner_id ? (
+                                u ? <WinnerContact user={u} t={t} /> : <LabelPlaceholder className="w-48" />
+                              ) : (
+                                <p className="rounded-xl border border-border bg-card p-3 text-sm font-medium text-muted-foreground">
+                                  {reasonsLoading ? <LabelPlaceholder className="w-64" /> : reasonText(a)}
+                                </p>
+                              )}
+                              <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-3">
+                                <Field label={t.admin.results.participants} value={filled} />
+                                <Field label={t.admin.results.winningBid} value={a.winner_id ? formatMoney(a.current_price || 0) : "—"} />
+                                <Field label={t.admin.results.endedAt} value={a.end_time ? new Date(a.end_time).toLocaleString("en-GB") : "—"} />
+                              </div>
+                              {a.winner_notified && (
+                                <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="w-3.5 h-3.5" />{t.admin.results.notified}</span>
+                              )}
+                            </div>
+                            <div className="rounded-xl border border-border bg-card overflow-hidden [&>div]:border-t-0">
+                              <AuctionBidsLog auction={a} users={bidders} defaultOpen />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      )}
-      {table.total > 0 && (
-        <div className="rounded-2xl border border-border bg-card"><AdminPagination {...table.pagination} /></div>
-      )}
+        <AdminPagination {...table.pagination} />
+      </div>
 
       <Dialog open={!!contact} onOpenChange={(o) => !o && setContact(null)}>
         <DialogContent>
