@@ -403,6 +403,7 @@ const translations = {
         errFirstName: "First name is required",
         errLastName: "Last name is required",
         errPhone: "Enter a valid phone number with country code",
+        errPhoneTaken: "This phone number is already used by another account.",
         editProfile: "Edit profile",
         editProfileSubtitle: "Update your personal and contact details.",
         changePassword: "Change password",

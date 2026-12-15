@@ -7,6 +7,7 @@ import { adminKeys } from "@/lib/queries/keys";
 import AdminPagination from "@/components/admin/AdminPagination";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { logAdminAction } from "@/lib/adminAudit";
+import { isPhoneTaken, normalizePhone } from "@/lib/phone";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { useConfirm, useDiscardGuard } from "@/components/admin/ConfirmDialog";
@@ -147,12 +148,15 @@ export default function AdminUsers() {
   };
 
   const savePhone = async (u) => {
+    // Empty clears the number; anything else needs a country code.
+    const phone = phoneValue.trim() ? normalizePhone(phoneValue) : null;
+    if (phoneValue.trim() && !phone) { toast.error(t.account.profile.errPhone); return; }
     try {
-      await base44.entities.User.update(u.id, { phone: phoneValue });
+      await base44.entities.User.update(u.id, { phone });
       toast.success(t.admin.users.phoneSaved);
       setPhoneEdit(null);
       load();
-    } catch (e) { toast.error(e.message || "Error"); }
+    } catch (e) { toast.error(isPhoneTaken(e) ? t.account.profile.errPhoneTaken : e.message || "Error"); }
   };
 
   const sendContact = async (channel) => {

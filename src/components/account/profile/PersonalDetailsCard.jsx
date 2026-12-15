@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { countryList, dialCode, dialCodeList } from "@/lib/countries";
+import { isPhoneTaken } from "@/lib/phone";
 import SelectField from "@/components/ui/select-field";
 
 const FIELDS = [
@@ -101,7 +102,7 @@ export default function PersonalDetailsCard({ user, onSaved, compact = false }) 
       toast.success(p.saved);
       onSaved?.();
     } catch (e) {
-      toast.error(e?.message || "Error");
+      toast.error(isPhoneTaken(e) ? p.errPhoneTaken : e?.message || "Error");
     } finally {
       setSaving(false);
     }
