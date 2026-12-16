@@ -22,6 +22,7 @@ import OverlayScrollbar from "@/components/OverlayScrollbar";
 import SplashScreen from "@/components/SplashScreen";
 import OnboardingScreen from "@/components/OnboardingScreen";
 import MetaPixel from "@/components/MetaPixel";
+import SiteMaintenanceBanner from "@/components/MaintenanceNotice";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "sonner";
 import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
@@ -183,6 +184,7 @@ function RootComponent() {
             <OnboardingScreen />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
             {hydrated && <MetaPixel />}
+            {hydrated && <SiteMaintenanceBanner />}
             {hydrated ? <Outlet /> : <AppShellSkeleton />}
           </CurrencyProvider>
         </I18nProvider>

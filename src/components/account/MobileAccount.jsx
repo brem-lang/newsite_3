@@ -18,6 +18,7 @@ import {
   WalletCards,
 } from "lucide-react";
 
+import { BELOW_NOTCH, MaintenanceBanner } from "@/components/MaintenanceNotice";
 import { useI18n } from "@/lib/i18n";
 import { usePublishedPages } from "@/lib/queries/config";
 import { isStaffUser } from "@/lib/verification";
@@ -57,6 +58,7 @@ export default function MobileAccount({ user, stats, onRefresh, onLogout }) {
 
   return (
     <div className="fixed inset-x-0 top-0 z-10 flex flex-col overflow-hidden bg-background" style={{ bottom: "var(--app-tabbar-h)" }} dir={dir}>
+      <MaintenanceBanner className={cn("shrink-0", BELOW_NOTCH)} />
       <PullToRefresh
         onRefresh={onRefresh}
         className={cn("flex-1 min-h-0 overscroll-contain", noScroll)}

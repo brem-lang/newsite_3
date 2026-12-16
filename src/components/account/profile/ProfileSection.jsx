@@ -5,6 +5,7 @@ import ProfileHeaderCard from "./ProfileHeaderCard";
 import PersonalDetailsCard from "./PersonalDetailsCard";
 import AddressCard from "./AddressCard";
 import AccountInfoCard from "./AccountInfoCard";
+import EmailPreferencesCard from "./EmailPreferencesCard";
 import ChangePassword from "@/components/account/ChangePassword";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -22,6 +23,7 @@ export default function ProfileSection({ user, compact = false }) {
         <div className={compact ? "space-y-3" : "space-y-4"}>
           <AddressCard user={user} compact={compact} />
           <AccountInfoCard user={user} compact={compact} />
+          <EmailPreferencesCard />
 
           <button
             type="button"

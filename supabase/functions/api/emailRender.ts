@@ -32,6 +32,8 @@ export type EmailContext = {
   /** Account emails: the code and the confirmation link. */
   code?: string;
   confirmUrl?: string;
+  /** Announcements: the member's unsubscribe link, shown in the footer. */
+  unsubscribeUrl?: string;
   /** Editor only: mark blocks for click-to-select and show empty ones. */
   preview?: boolean;
 };
@@ -347,6 +349,9 @@ export function renderEmail(design: EmailDesign, ctx: EmailContext): { subject: 
     rows.push(`<tr><td style="padding:8px 32px;"><div data-empty style="border:2px dashed #94a3b8;border-radius:12px;padding:48px 18px;text-align:center;font-size:15px;color:#64748b;">Drag a component here</div></td></tr>`);
   }
   const site = escapeHtml(ctx.siteUrl);
+  const unsubscribe = ctx.unsubscribeUrl
+    ? `<br>You get this because you turned on offers and news. <a href="${escapeHtml(ctx.unsubscribeUrl)}" style="color:#0e7490;">Unsubscribe</a>`
+    : "";
   const gap = `<tr><td style="height:24px;line-height:24px;font-size:0;">&nbsp;</td></tr>`;
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><title>${escapeHtml(subject)}</title><style>@media (max-width:600px){.bk-col{max-width:100%!important}.bk-pad{padding-left:0!important;padding-right:0!important}}</style></head>
@@ -358,13 +363,13 @@ export function renderEmail(design: EmailDesign, ctx: EmailContext): { subject: 
 ${gap}
 ${rows.join("\n")}
 ${gap}
-<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 32px;font-size:12px;line-height:1.6;color:#64748b;">Sent by <a href="${site}" style="color:#0e7490;text-decoration:none;">BidKita</a>. This is an automated message, so replies aren't monitored.</td></tr>
+<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 32px;font-size:12px;line-height:1.6;color:#64748b;">Sent by <a href="${site}" style="color:#0e7490;text-decoration:none;">BidKita</a>. This is an automated message, so replies aren't monitored.${unsubscribe}</td></tr>
 </table></td></tr></table>
 </body></html>`;
   return {
     subject,
     html,
-    text: `${text.join("\n\n")}\n\n--\nSent by BidKita (${ctx.siteUrl}). Replies aren't monitored.`,
+    text: `${text.join("\n\n")}\n\n--\nSent by BidKita (${ctx.siteUrl}). Replies aren't monitored.${ctx.unsubscribeUrl ? `\nYou get this because you turned on offers and news. Unsubscribe: ${ctx.unsubscribeUrl}` : ""}`,
   };
 }
 

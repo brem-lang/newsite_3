@@ -1,5 +1,5 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { base44, invalidateProfileCache } from "@/api/base44Client";
 import { accountKeys } from "./keys";
 
 /**
@@ -18,4 +18,26 @@ export const accountQueries = {
 
 export function useMe(enabled = true) {
   return useQuery({ ...accountQueries.me(), enabled });
+}
+
+/** Turns announcement emails on or off for the signed-in member. */
+export function useSetMarketingEmails() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on) => base44.auth.updateMe({ marketing_emails: on }),
+    onSuccess: (me) => qc.setQueryData(accountKeys.me(), me),
+  });
+}
+
+/** Turns announcement emails off with the token from an email's link. No sign-in needed. */
+export function useUnsubscribe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (token) => {
+      const res = await base44.functions.invoke("unsubscribe", { token });
+      if (res.data?.error) throw new Error(res.data.error);
+      invalidateProfileCache();
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.me() }),
+  });
 }

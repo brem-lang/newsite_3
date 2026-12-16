@@ -8,6 +8,7 @@ import { createTestAuction, reconcileAuctionPayments, testModeStatus, stopTestAu
 import { getParticipantFile } from "./participantfile.ts";
 import { sendMail, SITE_URL, type MailResult } from "./mailer.ts";
 import { allBlocks, MAX_BLOCKS, MAX_DESIGN_BYTES, renderEmail, type EmailDesign } from "./emailRender.ts";
+import { cancelCampaign, designAuctions, emailAudience, sendCampaign } from "./campaigns.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
@@ -439,7 +440,8 @@ async function ensureAuctionState(a: Row): Promise<Row> {
   if (
     a["status"] === "open" &&
     !a["start_time"] &&
-    (scheduled ? now >= scheduled : (a["subscriber_ids"]?.length || 0) >= 1)
+    (scheduled ? now >= scheduled : (a["subscriber_ids"]?.length || 0) >= 1) &&
+    !(await inMaintenance())
   ) {
     const patch = {
       status: "live",
@@ -482,6 +484,14 @@ async function ensureAuctionState(a: Row): Promise<Row> {
     }
 
     const timeUp = now >= new Date(a["end_time"]);
+    if (timeUp) {
+      // Maintenance stops the clocks. Turning it off moves every end time in the
+      // same transaction, so an end time read before that is checked once more.
+      if (await inMaintenance()) return a;
+      const fresh = await getRow("auctions", a["id"]);
+      if (!fresh) return a;
+      if (fresh["status"] !== "live" || new Date(fresh["end_time"]).getTime() !== new Date(a["end_time"]).getTime()) return fresh;
+    }
     // Closest to Price: only players with at least one valid number count as
     // active; idle joiners never count toward the minimum.
     const joined = timeUp && quota > 0 ? await activeParticipants(a) : 0;
@@ -1903,9 +1913,9 @@ async function resolveVerification(_actor: Row, body: Payload) {
 
   const text =
     decision === "verified"
-      ? "Your identity has been verified. You can now join and bid in auctions."
-      : `Your identity verification was rejected. ${body["note"] || ""}`.trim();
-  const title = decision === "verified" ? "Identity verified" : "Verification rejected";
+      ? "Your account has been verified. You can now join and bid in auctions."
+      : `Your account was not approved, so you can't join auctions or bid. ${body["note"] || ""}`.trim();
+  const title = decision === "verified" ? "Account verified" : "Account not approved";
 
   await notify({ user_id: userId, title, body: text, type: decision === "verified" ? "success" : "warning" });
   const target = await getRow("profiles", userId);
@@ -2168,15 +2178,6 @@ async function sendEmail(_actor: Row, body: Payload) {
   return ok();
 }
 
-/** Auctions used by a design's auction cards, by id. */
-async function designAuctions(design: EmailDesign): Promise<Record<string, Row>> {
-  const ids = [...new Set(allBlocks(design.blocks).filter((b) => b.type === "auction").map((b) => String(b["auction_id"] || "")))]
-    .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
-  if (!ids.length) return {};
-  const { data } = await admin.from("auctions")
-    .select("id, title, image_url, market_price, entry_fee, status, scheduled_start_time, end_time").in("id", ids);
-  return Object.fromEntries((data || []).map((a: Row) => [a["id"], a]));
-}
 
 /**
  * Email builder: sends the design on screen (saved or not) to the staff member
@@ -2205,7 +2206,7 @@ async function sendTestEmail(actor: Row, body: Payload) {
     siteUrl: SITE_URL,
     vars: { first_name: fullName.split(/\s+/)[0] || "", full_name: fullName, email: to, new_email: "new.address@example.com" },
     auctions: await designAuctions(design),
-    ...(design.kind === "account" ? { code: "123456", confirmUrl: `${SITE_URL}/` } : {}),
+    ...(design.kind === "account" ? { code: "123456", confirmUrl: `${SITE_URL}/` } : { unsubscribeUrl: `${SITE_URL}/unsubscribe` }),
   });
   const res = await sendMail(to, `[Test] ${email.subject}`, email.text, email.html);
   if (!res.ok) {
@@ -2845,6 +2846,9 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   removeStaffAccess,
   sendEmail,
   sendTestEmail,
+  emailAudience,
+  sendCampaign,
+  cancelCampaign,
   createTestAuction,
   reconcileAuctionPayments,
   testModeStatus,
@@ -2891,6 +2895,9 @@ const ACTION_CAPABILITY: Record<string, string> = {
   updateFulfilment: "fulfilment.manage",
   sendEmail: "messaging.send",
   sendTestEmail: "messaging.send",
+  emailAudience: "messaging.send",
+  sendCampaign: "messaging.send",
+  cancelCampaign: "messaging.send",
   voidAuction: "auctions.void",
   startAuction: "auctions.manage",
   closeAuction: "auctions.manage",
@@ -2913,6 +2920,15 @@ async function allowedTo(userId: string, capability: string) {
 }
 
 
+/** What members can't do while maintenance mode is on. */
+const PAUSED_IN_MAINTENANCE = new Set(["joinAuction", "placeBid", "buyBidCredits"]);
+
+/** Maintenance mode (admin → System or Settings). */
+async function inMaintenance() {
+  const { data } = await admin.from("site_settings").select("maintenance_mode").eq("key", "global").maybeSingle();
+  return (data as Row)?.["maintenance_mode"] === true;
+}
+
 export async function runBackendFunction(
   name: string,
   payload: Payload,
@@ -2926,6 +2942,7 @@ export async function runBackendFunction(
 
   const memberHandler = MEMBER_HANDLERS[name];
   if (memberHandler) {
+    if (PAUSED_IN_MAINTENANCE.has(name) && (await inMaintenance())) return fail("maintenance_mode", 503);
     if (name !== "placeBid" && name !== "joinAuction") return memberHandler(user, payload);
 
     // Anti-collusion: joining or submitting needs a confirmed email address.

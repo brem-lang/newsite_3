@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Shown in place of the Join button while the member's account is not yet
- * verified. Members can't submit anything themselves (an admin approves
- * them in Admin → Verification), so it explains the wait, or the rejection
- * with the admin's note, and points to support.
+ * verified. Confirming the email address verifies an account, so a signed-in
+ * member rarely sees this: staff rejected them (shown with the note) or set
+ * them back to pending. Either way support can help.
  */
 export default function VerificationNotice({ user, compact = false }) {
   const { t } = useI18n();

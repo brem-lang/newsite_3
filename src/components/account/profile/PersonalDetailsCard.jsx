@@ -26,7 +26,7 @@ const splitPhone = (raw) => {
   return { cc: "", num: value.replace(/\s+/g, "") };
 };
 
-export default function PersonalDetailsCard({ user, onSaved, compact = false }) {
+export default function PersonalDetailsCard({ user, onSaved, compact = false, staff = false }) {
   const { t } = useI18n();
   const p = t.account.profile;
   const locale = "en";
@@ -152,7 +152,7 @@ export default function PersonalDetailsCard({ user, onSaved, compact = false }) 
           </SelectField>
           <Input value={form.phone_number} onChange={set("phone_number")} placeholder="790000000" className="h-10 flex-1 min-w-0" inputMode="tel" autoComplete="tel-national" />
         </div>
-        <p className="text-[11px] text-muted-foreground">{p.phoneHint}</p>
+        {!staff && <p className="text-[11px] text-muted-foreground">{p.phoneHint}</p>}
       </div>
 
       <label className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none">

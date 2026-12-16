@@ -13,6 +13,7 @@ import { formatCountdown, formatCountdownCompact, formatDuration, timeRemaining 
 import { useNow } from "@/lib/useNow";
 import MyBidsCard from "@/components/auction/MyBidsCard";
 import VerificationNotice from "@/components/auction/VerificationNotice";
+import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import PullToRefresh from "@/components/PullToRefresh";
 import BottomSheet from "@/components/ui/bottom-sheet";
 import useSwipe from "@/lib/useSwipe";
@@ -179,7 +180,7 @@ function StatCell({ icon: Icon, label, value }) {
 
 export default function MobileAuctionDetail({
   auction, bids, user, status, totalMs, nextBid,
-  bidAmount, setBidAmount, maxBid, setMaxBid, onBid, onJoin, mustVerify = false,
+  bidAmount, setBidAmount, maxBid, setMaxBid, onBid, onJoin, mustVerify = false, maintenance = false,
   actionLoading, subscribed, watched, onWatch, onShare, outbid,
   filled, seatsLeft, symbol, backTo, onRefresh, sealed: sealedProp, bidState,
   balance
@@ -362,7 +363,7 @@ export default function MobileAuctionDetail({
           {showBidToggle && (
             <Button
               onClick={() => setBidOpen(true)}
-              disabled={!live || numbersUsedUp}
+              disabled={!live || numbersUsedUp || maintenance}
               className="gold-button mt-4 h-12 w-full gap-2 rounded-xl text-[15px] font-extrabold shadow-md active:scale-[0.99]"
             >
               <Zap className="h-4 w-4" /> {numbersUsedUp ? (t.auction.onAllUsed || "All your numbers are used") : t.auction.bidNowCta}
@@ -370,6 +371,8 @@ export default function MobileAuctionDetail({
           )}
         </div>
 
+
+        {!closed && maintenance && <MaintenanceNotice className="mt-3 p-3 text-[13px]" />}
 
          <div className="native-panel mt-3 grid grid-cols-3 divide-x divide-border rounded-lg">
           <StatCell icon={Users} label={t.auction.seats} value={`${filled}/${auction.max_subscribers}`} />
@@ -453,7 +456,7 @@ export default function MobileAuctionDetail({
           {/* Join CTA (or, before approval, why joining isn't possible yet) */}
           <VoidedNotice auction={auction} />
           {!closed && !subscribed && mustVerify && <VerificationNotice user={user} compact />}
-          {!closed && !subscribed && !mustVerify && (
+          {!closed && !subscribed && !mustVerify && !maintenance && (
             <div className="space-y-1.5">
               <Button onClick={onJoin} disabled={actionLoading} className="gold-button h-12 w-full rounded-xl text-[15px] font-bold shadow-md">
                 {actionLoading ? t.auction.joining : t.auction.join.replace("{fee}", formatMoney(auction.entry_fee))}
@@ -507,7 +510,7 @@ export default function MobileAuctionDetail({
         )}
       </AnimatePresence>
 
-      <BottomSheet open={bidOpen} onClose={closeBidSheet} title={t.auction.placeBid} icon={Zap}>
+      <BottomSheet open={bidOpen && !maintenance} onClose={closeBidSheet} title={t.auction.placeBid} icon={Zap}>
             {confirmAmount != null ? (
               <BidConfirm
                 auction={auction}

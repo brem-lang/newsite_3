@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import {
-  ArrowLeft, Bold, Italic, Link2, Lock, Monitor, Redo2, Save, Send, Smartphone, TriangleAlert, Undo2, UserRound,
+  ArrowLeft, Bold, Italic, Link2, Lock, Monitor, Redo2, Save, Send, Smartphone, TriangleAlert, Undo2, UserRound, Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminAuctionMap, useAdminAuctions, useAdminMe } from "@/lib/queries/admin";
@@ -59,7 +59,7 @@ function useDesign(initial) {
  * (middle), where blocks can be dragged above, below or beside each other. The right side shows the
  * settings of the selected block, or of the email when none is selected.
  */
-export default function EmailEditor({ initial, readOnly = false, onClose }) {
+export default function EmailEditor({ initial, readOnly = false, onClose, onSend }) {
   const { t } = useI18n();
   const askConfirm = useConfirm();
   const me = useAdminMe();
@@ -86,7 +86,9 @@ export default function EmailEditor({ initial, readOnly = false, onClose }) {
     vars: SAMPLE_VARS,
     auctions,
     preview: true,
-    ...(isAccount ? { code: "123456", confirmUrl: `${window.location.origin}/` } : {}),
+    ...(isAccount
+      ? { code: "123456", confirmUrl: `${window.location.origin}/` }
+      : { unsubscribeUrl: `${window.location.origin}/unsubscribe` }),
   }), [auctions, isAccount]);
   const email = useMemo(() => renderEmail(draft, context), [draft, context]);
   const problems = useMemo(() => designProblems(draft, context), [draft, context]);
@@ -194,6 +196,12 @@ export default function EmailEditor({ initial, readOnly = false, onClose }) {
           {!readOnly && (
             <Button size="sm" onClick={handleSave} disabled={!dirty || save.isPending}>
               <Save className="w-3.5 h-3.5" /> {save.isPending ? "Saving…" : "Save draft"}
+            </Button>
+          )}
+          {onSend && !isAccount && (
+            <Button variant="gold" size="sm" onClick={() => onSend({ ...draft, id })} disabled={!id || dirty || problems.length > 0}
+              title={problems.length ? "Fix the problems listed under the settings first" : !id || dirty ? "Save the draft first" : undefined}>
+              <Users className="w-3.5 h-3.5" /> Send to members
             </Button>
           )}
         </div>

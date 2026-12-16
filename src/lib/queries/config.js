@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { configKeys } from "./keys";
+import { setAuctionPause } from "@/lib/auctionPause";
+import { adminKeys, auctionKeys, configKeys } from "./keys";
 
 /**
  * Site configuration: settings, editable copy, categories, payment methods,
@@ -94,6 +95,65 @@ export function useSiteSettings() {
   useConfigRealtime(base44.entities.SiteSettings, configKeys.settings());
   return query;
 }
+
+const maintenanceOf = (rows) => {
+  const settings = pickGlobalSettings(rows);
+  return { on: !!settings?.maintenance_mode, message: settings?.maintenance_message?.trim() || "" };
+};
+const MAINTENANCE_OFF = { on: false, message: "" };
+
+/**
+ * Maintenance mode (admin → System or Settings). AuthProvider keeps the
+ * settings live; while it is on they are also re-read every minute, so a
+ * missed update can't leave someone locked out after it ends. The server
+ * refuses joins and bids by itself (inMaintenance in the api function).
+ */
+export function useMaintenance() {
+  const { data = MAINTENANCE_OFF } = useQuery({
+    ...configQueries.settings(),
+    select: maintenanceOf,
+    refetchInterval: ({ state }) => (maintenanceOf(state.data).on ? 60_000 : false),
+  });
+  return data;
+}
+
+/**
+ * Stops and resumes the auction clocks with maintenance (AuthProvider).
+ * On resume the auctions are re-read first: until their moved end times are
+ * here, a resumed clock would show them as ended.
+ */
+export function useAuctionPauseSync(rows) {
+  const qc = useQueryClient();
+  const settings = pickGlobalSettings(rows);
+  const startedAt = settings?.maintenance_mode && settings.maintenance_started_at ? new Date(settings.maintenance_started_at).getTime() : null;
+  const wasPaused = useRef(false);
+  useEffect(() => {
+    if (startedAt !== null) {
+      wasPaused.current = true;
+      setAuctionPause(startedAt);
+      return undefined;
+    }
+    if (!wasPaused.current) return undefined;
+    wasPaused.current = false;
+    const resume = () => setAuctionPause(null);
+    const giveUp = setTimeout(resume, 5000);
+    Promise.all(
+      [auctionKeys.all, ["auction"], adminKeys.live(), adminKeys.auctionsAll()].map((queryKey) => qc.invalidateQueries({ queryKey })),
+    ).finally(() => {
+      // Cleared when maintenance came back on (or the timer already resumed).
+      clearTimeout(giveUp);
+      if (!wasPaused.current) resume();
+    });
+    return () => clearTimeout(giveUp);
+  }, [startedAt, qc]);
+}
+
+/** The server just refused an action for maintenance: show it now, without waiting for the settings update. */
+export const markMaintenance = (qc) =>
+  qc.setQueryData(configKeys.settings(), (rows) => {
+    const settings = pickGlobalSettings(rows);
+    return settings ? rows.map((r) => (r === settings ? { ...r, maintenance_mode: true, maintenance_started_at: r.maintenance_started_at || new Date().toISOString() } : r)) : rows;
+  });
 
 export function useContentQuery() {
   const query = useQuery(configQueries.content());

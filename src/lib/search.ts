@@ -45,6 +45,12 @@ export function parseReturnToSearch(raw: Raw): ReturnToSearch {
   return { returnTo: str(raw["returnTo"]) };
 }
 
+export type UnsubscribeSearch = { token?: string | undefined };
+
+export function parseUnsubscribeSearch(raw: Raw): UnsubscribeSearch {
+  return { token: str(raw["token"]) };
+}
+
 export type ResetPasswordSearch = { token?: string | undefined; code?: string | undefined };
 
 export function parseResetPasswordSearch(raw: Raw): ResetPasswordSearch {

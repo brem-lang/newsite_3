@@ -1,11 +1,13 @@
 import React, { useState } from "react";
-import { ChevronDown, Copy, Eye, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Eye, Info, Pencil, Plus, Search, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminLookups, useStaffCan, warmAdmin } from "@/lib/queries/admin";
-import { emailTemplatesQuery, useDeleteEmailTemplate, useEmailTemplates, useSaveEmailTemplate } from "@/lib/queries/emails";
+import { emailCampaignsQuery, emailTemplatesQuery, useDeleteEmailTemplate, useEmailTemplates, useSaveEmailTemplate } from "@/lib/queries/emails";
 import { STARTERS } from "@/lib/emailBlocks";
 import { useConfirm } from "@/components/admin/ConfirmDialog";
+import EmailCampaigns from "@/components/admin/EmailCampaigns";
 import EmailEditor from "@/components/admin/EmailEditor";
+import EmailSendDialog from "@/components/admin/EmailSendDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,15 +15,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 const NONE = [];
 
-/** Route loader: the saved designs, and the auctions that auction cards show. */
-export const prefetch = (qc) => warmAdmin(qc, emailTemplatesQuery(), adminLookups.auctions());
+/** Route loader: the saved designs, what was sent, and the auctions that auction cards show. */
+export const prefetch = (qc) => warmAdmin(qc, emailTemplatesQuery(), emailCampaignsQuery(), adminLookups.auctions());
 
 const NOTICE = {
-  announcement: "You can design announcements and send yourself a test. Sending them to members is not available yet.",
+  announcement: "Announcements go only to verified members who turned on offers and news in their account.",
+  sent: "Emails go out a few at a time, so you can close this page. Skipped means the member unsubscribed or is no longer verified.",
   account: "Changes here are saved as drafts. Members still get the current emails until publishing is available.",
 };
 
-/** Admin → Emails: the saved designs; opening one replaces the list with the editor. */
+/** Admin → Emails: the saved designs and what was sent; opening a design replaces the list with the editor. */
 export default function AdminEmails() {
   const askConfirm = useConfirm();
   const can = useStaffCan();
@@ -31,14 +34,27 @@ export default function AdminEmails() {
   const [kind, setKind] = useState("announcement");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
+  const [sending, setSending] = useState(null);
+
+  const sendDialog = sending && (
+    <EmailSendDialog
+      email={sending}
+      onClose={() => setSending(null)}
+      onSent={() => { setSending(null); setEditing(null); setQuery(""); setKind("sent"); }}
+    />
+  );
 
   if (editing) {
     return (
-      <EmailEditor
-        initial={editing}
-        readOnly={editing.kind === "account" && !can("system.manage")}
-        onClose={() => setEditing(null)}
-      />
+      <>
+        <EmailEditor
+          initial={editing}
+          readOnly={editing.kind === "account" && !can("system.manage")}
+          onClose={() => setEditing(null)}
+          onSend={setSending}
+        />
+        {sendDialog}
+      </>
     );
   }
 
@@ -70,6 +86,7 @@ export default function AdminEmails() {
         <Tabs value={kind} onValueChange={setKind}>
           <TabsList>
             <TabsTrigger value="announcement">Announcements</TabsTrigger>
+            <TabsTrigger value="sent">Sent</TabsTrigger>
             <TabsTrigger value="account">Account emails</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -99,7 +116,8 @@ export default function AdminEmails() {
         <Info className="w-4 h-4 shrink-0" aria-hidden="true" /> {NOTICE[kind]}
       </p>
 
-      {isPending ? null : (
+      {sendDialog}
+      {kind === "sent" ? <EmailCampaigns search={term} /> : isPending ? null : (
         <div className="admin-table-card rounded-2xl border border-border bg-card overflow-hidden">
           <div className="admin-table-scroll">
             <table className="w-full text-sm">
@@ -141,6 +159,9 @@ export default function AdminEmails() {
                         </Button>
                         {kind === "announcement" && (
                           <>
+                            <Button variant="ghost" size="iconSm" onClick={() => setSending(it)} aria-label={`Send ${it.name} to members`} title="Send to members">
+                              <Send className="w-4 h-4" />
+                            </Button>
                             <Button variant="ghost" size="iconSm" disabled={save.isPending} onClick={() => duplicate(it)} aria-label={`Duplicate ${it.name}`}>
                               <Copy className="w-4 h-4" />
                             </Button>

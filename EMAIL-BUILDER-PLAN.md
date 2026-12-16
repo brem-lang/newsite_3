@@ -1,7 +1,8 @@
 # Email builder (plan)
 
-Status: **phase 1 built** (2026-12-16), not deployed; the SQL and a real test email
-are still to be tried on the server. Phases 2 and 3 not started.
+Status: **phases 1 and 3 built** (2026-12-16), not deployed. Phase 3's SQL and
+sending job were tested on a local Postgres with a fake mail server; a real email
+is still to be tried on the server. Phase 2 not started (phase 3 doesn't need it).
 
 Goal: an admin page where staff lay out emails from blocks, preview them, and
 use them for (a) verification and other account emails, and (b) announcements
@@ -83,8 +84,10 @@ waiting, with Cancel. Send now or schedule for later.
   sign-up codes share that limit. Campaigns default to 5 per minute (300 per
   hour), leaving room for codes. 1,000 members take about 3 h 20 min.
 - **Audience:** all members, winners, or members of one auction, worked out on
-  the server. Leaves out staff, test accounts, paused and unconfirmed members,
-  and anyone who isn't subscribed.
+  the server. Only identity-verified members who are subscribed; leaves out
+  staff, test accounts, paused and unconfirmed members. Checked again for each
+  email just before it is sent.
+- **Mail server down:** the campaign waits and continues by itself.
 - **No duplicates:** one row per member per campaign; a row is claimed before
   sending, and a row interrupted mid-send is marked failed, not retried.
 - The campaign stores a copy of the design, so later edits don't change it.
@@ -98,6 +101,8 @@ and payment emails ignore this setting.
 
 Phase 1 is `20261222000000_email_builder.sql` (`email_templates` only). Phases 2
 and 3 each add their own migration.
+
+(Phase 3: `20261223000000_email_campaigns.sql`.)
 
 - `email_templates`: kind (`account` / `announcement`), key, name, subject,
   preview text, blocks (jsonb). Phase 2 adds the published and previous copies.
@@ -142,10 +147,16 @@ not only in the menu.
 
 Deploy order for phase 1: migration → `api` function → front end.
 
+Deploy order for phase 3 (after phase 1): migration → `api` function → front end.
+No new server settings are required; see "Announcements" in `supabase/README.md`.
+
 Deploy order for phase 2: migration → `api` function → front end → fill the bucket → GoTrue
 settings → restart `auth`.
 
 ## Decisions made (2026-12-16)
+
+0. **Announcements go to identity-verified members only**, like Broadcast, on top
+   of the opt-in below.
 
 1. **Announcements go to members who opt in.** An unticked "Send me offers and
    news" box at sign-up, plus a switch in Account. Existing members start off.

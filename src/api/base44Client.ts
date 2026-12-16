@@ -35,6 +35,7 @@ const TABLES: Record<string, string> = {
   Category: "categories",
   Content: "contents",
   Coupon: "coupons",
+  EmailCampaign: "email_campaigns",
   EmailTemplate: "email_templates",
   Fulfilment: "fulfilments",
   Notification: "notifications",
@@ -386,6 +387,23 @@ function subscribeShared(client: Row, table: string, filter: string | undefined,
   };
 }
 
+/** Opens and closes a throwaway channel: resolves once live updates connect, rejects when they can't. */
+function checkRealtime(timeoutMs = 8000): Promise<void> {
+  const client = db();
+  const channel = client.channel(`health:${crypto.randomUUID()}`);
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timed_out")), timeoutMs);
+    channel.subscribe((status: string) => {
+      if (status === "SUBSCRIBED") resolve();
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(status.toLowerCase()));
+      else return;
+      clearTimeout(timer);
+    });
+  }).finally(() => {
+    client.removeChannel(channel);
+  });
+}
+
 const entityCache: Record<string, ReturnType<typeof makeEntity>> = {};
 const entities = new Proxy({} as Record<string, ReturnType<typeof makeEntity>>, {
   get(_target, prop: string) {
@@ -525,6 +543,7 @@ const auth = {
     country,
     countryCode,
     phone,
+    marketingEmails,
   }: {
     email: string;
     password: string;
@@ -535,6 +554,7 @@ const auth = {
     phone?: string;
     phoneCountryCode?: string;
     phoneNumber?: string;
+    marketingEmails?: boolean;
   }) {
     const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
     const { data, error } = await supabase.auth.signUp({
@@ -549,6 +569,7 @@ const auth = {
           country: country || null,
           country_code: countryCode || null,
           phone: phone || null,
+          marketing_emails: !!marketingEmails,
         },
       },
     });
@@ -591,12 +612,15 @@ const auth = {
   },
   /** Re-authenticate with the current password, then set a new one. */
   async changePassword({ currentPassword, newPassword }: { userId?: string; currentPassword: string; newPassword: string }) {
-    const { data: sess } = await supabase.auth.getSession();
+    // The account of the current area: on /admin that is the staff login, which
+    // can be a different account from a member signed in on the same browser.
+    const { auth } = db();
+    const { data: sess } = await auth.getSession();
     const email = sess.session?.user?.email;
     if (!email) throw unauthorized("not_signed_in");
-    const reauth = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+    const reauth = await auth.signInWithPassword({ email, password: currentPassword });
     if (reauth.error) throw unauthorized("invalid_current_password");
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    const { error } = await auth.updateUser({ password: newPassword });
     if (error) throw Object.assign(new Error(error.message), { status: 422 });
     return { ok: true };
   },
@@ -733,6 +757,7 @@ export const base44 = {
   adminAuth,
   functions,
   rpc,
+  checkRealtime,
   users: {
     async inviteUser(email: string, role?: string) {
       const res = await functions.invoke("inviteUser", { email, role });

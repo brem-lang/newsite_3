@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { supportKeys } from "./keys";
+import { sendInApp } from "@/lib/messaging";
+import { adminKeys, supportKeys } from "./keys";
 
 /**
  * A member's own support tickets (one message + one staff reply each).
@@ -72,5 +73,34 @@ export function useCreateTicket(userId) {
       if (row?.id) qc.setQueryData(supportKeys.mine(userId), (list = []) => [row, ...list.filter((x) => x.id !== row.id)]);
       qc.invalidateQueries({ queryKey: supportKeys.mine(userId) });
     },
+  });
+}
+
+/**
+ * Staff: change a ticket's status, with or without a reply. Only a new or
+ * changed reply is announced to the member (`notice`: { title, body }).
+ * Resolves to { announced, notifyFailed }.
+ */
+export function useUpdateTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ticket, status, reply, staffId, notice }) => {
+      const payload = { status };
+      if (reply) {
+        payload.staff_reply = reply;
+        payload.replied_at = new Date().toISOString();
+        if (staffId) payload.replied_by_id = staffId;
+      }
+      await base44.entities.SupportTicket.update(ticket.id, payload);
+      const announce = !!reply && !!ticket.user_id && reply !== (ticket.staff_reply || "").trim();
+      if (!announce) return { announced: false, notifyFailed: false };
+      try {
+        await sendInApp({ id: ticket.user_id }, notice.title, notice.body, "support");
+        return { announced: true, notifyFailed: false };
+      } catch {
+        return { announced: false, notifyFailed: true };
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.supportAll() }),
   });
 }

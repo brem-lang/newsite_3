@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import TestBadge from "@/components/admin/TestBadge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { closeQuota, isPaidExtraNumber, formatCountdownCompact } from "@/lib/auction";
+import { closeQuota, isPaidExtraNumber, formatCountdownCompact, timeRemaining } from "@/lib/auction";
 import NumberPoolPanel, { useNumberPool } from "@/components/admin/NumberPoolPanel";
 
 import { formatNumber } from "@/lib/currency";
@@ -245,7 +245,7 @@ export default function LiveAuctionMonitor({
     return [...m.entries()].sort((a, b) => b[0] - a[0]);
   })();
 
-  const remaining = auction.end_time ? Math.max(0, new Date(auction.end_time).getTime() - now) : 0;
+  const remaining = timeRemaining(auction, now);
   const leaderId = s.isSealed ? s.closest?.user_id : auction.highest_bidder_id;
   const leaderAmount = s.isSealed ? s.closest?.amount : auction.current_price;
 

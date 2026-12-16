@@ -4,7 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { base44, customerSignOutWasIntentional } from "@/api/base44Client";
 import { configKeys, adminKeys } from "@/lib/queries/keys";
-import { useSiteSettings } from "@/lib/queries/config";
+import { useAuctionPauseSync, useSiteSettings } from "@/lib/queries/config";
 
 const AuthContext = createContext(undefined);
 
@@ -69,6 +69,7 @@ export const AuthProvider = ({ children }) => {
 
   // Site settings come from the shared config query (also used by currency).
   const { data: settingsRows, isPending: isLoadingPublicSettings, isError: settingsFailed } = useSiteSettings();
+  useAuctionPauseSync(settingsRows);
   const appPublicSettings = useMemo(() => {
     if (isLoadingPublicSettings && !settingsFailed) return null;
     return { id: "site", public_settings: settingsRows?.[0] ?? {} };

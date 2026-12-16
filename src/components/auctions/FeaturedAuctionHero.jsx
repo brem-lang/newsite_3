@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { formatMoney } from "@/lib/currency";
-import { effectiveStatus, displayPrice, displayPriceKey, formatCountdownCompact, startHint } from "@/lib/auction";
+import { effectiveStatus, timeRemaining, displayPrice, displayPriceKey, formatCountdownCompact, startHint } from "@/lib/auction";
 import { Image } from "@/components/ui/image";
 
 export default function FeaturedAuctionHero({ auction }) {
@@ -18,9 +18,7 @@ export default function FeaturedAuctionHero({ auction }) {
 
   const now = useNow(isLive);
 
-  const remaining = isLive && auction.end_time
-    ? Math.max(0, new Date(auction.end_time).getTime() - now)
-    : 0;
+  const remaining = isLive ? timeRemaining(auction, now) : 0;
   const timerText = isLive
     ? formatCountdownCompact(remaining, t)
     : startHint(auction, { firstJoin: t.auction.startsOnFirstJoin, startsAt: t.auction.startsAt });

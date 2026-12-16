@@ -106,6 +106,7 @@ export const adminKeys = {
   usersListPage: (params) => admin("users", "list", params),
   usersStatusCounts: (params) => admin("users", "list", "counts", params),
   usersLookup: () => admin("users", "lookup"),
+  broadcastMembers: () => admin("users", "broadcast"),
   usersByIds: (...ids) => admin("users", "byIds", ...ids),
   participantFile: (userId) => admin("participant", userId),
   roles: () => admin("roles"),
@@ -166,13 +167,20 @@ export const adminKeys = {
   supportAll: () => admin("support"),
   supportPage: (params) => admin("support", "page", params),
   supportCounts: () => admin("support", "counts"),
+  reportsAll: () => admin("reports"),
+  reportsPage: (params) => admin("reports", "page", params),
+  reportsCounts: () => admin("reports", "counts"),
   system: () => admin("system"),
+  systemOverview: () => admin("system", "overview"),
+  systemCheck: (...id) => admin("system", "check", ...id),
 
   // Site content / config
   categories: () => admin("categories"),
   content: () => admin("content"),
   coupons: () => admin("coupons"),
   emailTemplates: () => admin("emailTemplates"),
+  emailCampaigns: () => admin("emailCampaigns"),
+  emailAudience: (audience, auctionId) => admin("emailAudience", audience, auctionId || null),
   hero: () => admin("hero"),
   settings: () => admin("settings", "global"),
 };

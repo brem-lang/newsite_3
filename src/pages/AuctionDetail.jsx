@@ -25,6 +25,8 @@ import ActivityFeed from "@/components/auction/ActivityFeed";
 import Leaderboard from "@/components/auction/Leaderboard";
 import AuctionChat from "@/components/auction/AuctionChat";
 import VerificationNotice from "@/components/auction/VerificationNotice";
+import { MaintenanceNotice } from "@/components/MaintenanceNotice";
+import { markMaintenance, useMaintenance } from "@/lib/queries/config";
 import { needsVerification } from "@/lib/verification";
 import WinnerCelebration from "@/components/auction/WinnerCelebration";
 import WatchShareBar from "@/components/auction/WatchShareBar";
@@ -110,7 +112,8 @@ export default function AuctionDetail() {
   const filled = auction?.subscriber_ids?.length || 0;
   const seatsLeft = auction ? Math.max(0, closeQuota(auction) - filled) : 0;
   const totalMs = auction ? auction.duration_minutes * 60000 : 0;
-  const showQuickBid = subscribed && status === "live" && !sealed;
+  const { on: maintenance } = useMaintenance();
+  const showQuickBid = subscribed && status === "live" && !sealed && !maintenance;
   // Not yet approved: the server would refuse the join, so show why instead
   // of the Join button (staff and "allow" overrides are exempt).
   const mustVerify = needsVerification(user, "join_auctions");
@@ -125,14 +128,14 @@ export default function AuctionDetail() {
 
   // auto-bid up to the user's ceiling
   useEffect(() => {
-    if (sealed) return;
+    if (sealed || maintenance) return;
     if (!subscribed || status !== "live" || !maxBid || !user || hittingBid.current) return;
     if (auction.highest_bidder_id === user.id) return;
     if (nextBid > maxBid) return;
     if (autoGuard.current === nextBid) return;
     autoGuard.current = nextBid;
     (async () => { await placeBid(nextBid, true); })();
-  }, [auction, maxBid, nextBid, status, subscribed, user, sealed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auction, maxBid, nextBid, status, subscribed, user, sealed, maintenance]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleJoin = async () => {
     if (!user) return;
@@ -147,12 +150,13 @@ export default function AuctionDetail() {
     await doJoin();
   };
 
+
   const doJoin = async () => {
     setJoinConfirm(false);
     try {
       // Wallet, room and "my auctions" caches refresh in the mutation's onSuccess.
       const res = await actions.join.mutateAsync();
-      if (res.data?.error) { toast.error(errorKey(res.data.error)); return; }
+      if (res.data?.error) { if (res.data.error === "maintenance_mode") markMaintenance(qc); toast.error(errorKey(res.data.error)); return; }
       toast.success(t.auction.subscribed);
     } catch (e) {
       toast.error(errorKey(e?.message));
@@ -221,6 +225,11 @@ export default function AuctionDetail() {
       pendingBidKey.current = null;
       if (res.data?.error) {
         const code = String(res.data.error);
+        if (code === "maintenance_mode") {
+          markMaintenance(qc);
+          // An automatic bid may try this price again once maintenance is over.
+          if (isAuto) autoGuard.current = null;
+        }
         if (code.startsWith("rate_limited")) {
           const [, lim, win, secs] = code.split(":");
           const wait = Math.max(1, Number(secs || 0));
@@ -349,6 +358,7 @@ export default function AuctionDetail() {
     
     quota_reached: (t.auction.errQuotaReached || "You have used all your numbers for this round.").replace("{quota}", String(auction?.bids_per_participant ?? 5)),
     email_not_verified: t.auction.errEmailNotVerified || "Confirm your email address before joining or submitting numbers.",
+    maintenance_mode: t.auction.errMaintenance,
     extra_bids_disabled: t.auction.errExtraBidsDisabled,
     duplicate_own: t.auction.errDuplicateOwn,
     out_of_range: (t.auction.errOutOfRange || "")
@@ -448,6 +458,7 @@ export default function AuctionDetail() {
         balance={balance}
         onJoin={handleJoin}
         mustVerify={mustVerify}
+        maintenance={maintenance}
         actionLoading={actionLoading}
         subscribed={subscribed}
         watched={watched}
@@ -537,9 +548,10 @@ export default function AuctionDetail() {
 
           <VoidedNotice auction={auction} />
 
+          {!closed && maintenance && <MaintenanceNotice />}
           {!closed && !subscribed && mustVerify && <VerificationNotice user={user} />}
 
-          {!closed && !subscribed && !mustVerify && (
+          {!closed && !subscribed && !mustVerify && !maintenance && (
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{t.auction.entryFee}</span>
@@ -566,7 +578,7 @@ export default function AuctionDetail() {
             </div>
           )}
 
-          {subscribed && status === "live" && (
+          {subscribed && status === "live" && !maintenance && (
             <div className="rounded-xl border border-border bg-card p-5 space-y-4">
               <BidPaceMeter rate={bidState?.rate} onExpire={loadBidState} />
               {sealed ? (

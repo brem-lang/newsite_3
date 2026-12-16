@@ -79,7 +79,7 @@ export default function AdminAnalytics() {
     { icon: Radio, label: "Live auctions", value: data?.live_auctions || 0, to: "/admin/live" },
     { icon: Gavel, label: "Open auctions", value: data?.open_auctions || 0, to: "/admin/auctions" },
     { icon: Trophy, label: "Unpaid wins", value: data?.unpaid_wins || 0, sub: format(Number(data?.unpaid_amount || 0)), to: "/admin/winnerpayments", alert: (data?.unpaid_wins || 0) > 0 },
-    { icon: ShieldCheck, label: "Pending verifications", value: data?.pending_verifications || 0, to: "/admin/verification", alert: (data?.pending_verifications || 0) > 0 },
+    { icon: ShieldCheck, label: "Email not confirmed", value: data?.pending_verifications || 0, to: "/admin/verification" },
     { icon: Wallet, label: "Deposits to approve", value: data?.pending_topups || 0, to: "/admin/payments", alert: (data?.pending_topups || 0) > 0 },
     { icon: LifeBuoy, label: "Open tickets", value: data?.open_tickets || 0, to: "/admin/support", alert: (data?.open_tickets || 0) > 0 },
     { icon: RefreshCw, label: "Refund requests", value: data?.pending_refunds || 0, to: "/admin/refunds", alert: (data?.pending_refunds || 0) > 0 },

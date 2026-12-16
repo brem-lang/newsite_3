@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminKeys } from "@/lib/queries/keys";
 import { Hash, AlertTriangle, Timer, ShieldCheck } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { auctionClock } from "@/lib/auctionPause";
 import { cn } from "@/lib/utils";
 
 const nf = (n) => Number(n || 0).toLocaleString("en-GB");
@@ -95,7 +96,8 @@ function PoolChart({ history = [], total = 0, warnPct = 20 }) {
  * drops under the auction's configured threshold.
  */
 export default function NumberPoolPanel({ pool }) {
-  const [now, setNow] = useState(Date.now());
+  const [time, setNow] = useState(Date.now());
+  const now = auctionClock(null, time); // stands still during maintenance
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);

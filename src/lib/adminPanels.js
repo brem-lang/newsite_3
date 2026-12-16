@@ -36,7 +36,7 @@ export const PANEL_IMPORTS = {
   system: () => import("@/components/admin/AdminSystem"),
   bidmonitor: () => import("@/components/admin/AdminBidMonitor"),
   activitylog: () => import("@/components/admin/AdminActivityLogs"),
-  apikeys: () => import("@/components/admin/AdminApiKeys"),
+
   reports: () => import("@/components/admin/AdminReports"),
   testmode: () => import("@/components/admin/AdminTestMode"),
   settings: () => import("@/components/admin/AdminSettings"),

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, Mail, Lock, Loader2, User, Globe, Phone } from "lucide-react";
@@ -25,6 +26,7 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [marketingEmails, setMarketingEmails] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showOtp, setShowOtp] = useState(false);
@@ -80,6 +82,7 @@ export default function Register() {
         phone: `${phoneCode} ${phoneDigits}`,
         phoneCountryCode: phoneCode,
         phoneNumber: phoneDigits,
+        marketingEmails,
       });
       // Signups are confirmed instantly, so a session comes back right away:
       // go straight into the app instead of asking for a verification code.
@@ -254,6 +257,11 @@ export default function Register() {
         </FormField>
 
         <p className="col-span-2 -mt-1 text-[11px] leading-snug text-muted-foreground">{t.authp.phoneNote}</p>
+
+        <label htmlFor="marketing-emails" className="col-span-2 flex cursor-pointer items-center gap-2 text-xs text-foreground">
+          <Checkbox id="marketing-emails" checked={marketingEmails} onCheckedChange={(v) => setMarketingEmails(v === true)} />
+          {t.authp.offersOptIn}
+        </label>
 
         <Button type="submit" className="col-span-2 h-11 gold-button text-base font-bold" disabled={loading}>
           {loading ? (

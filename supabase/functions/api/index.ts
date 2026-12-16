@@ -4,11 +4,19 @@
  *
  * The caller is identified from their Supabase session token; each handler
  * then checks what that user may do (member vs staff capabilities).
- * "auctionTick" is the scheduled job and is authorised with the private
- * token stored in public.cron_tokens instead of a user session.
+ * "auctionTick" and "emailTick" are scheduled jobs, authorised with private
+ * tokens stored in public.cron_tokens instead of a user session. Unsubscribing
+ * from announcements needs no session either: the link's token is the proof.
  */
 import { supabaseAdmin } from "./client.ts";
+import { emailTick, unsubscribe } from "./campaigns.ts";
 import { finalizeAuctions, runBackendFunction } from "./handlers.ts";
+
+/** Scheduled jobs: the token's name in cron_tokens, and what to run. */
+const JOBS = new Map<string, { token: string; run: () => Promise<unknown> }>([
+  ["auctionTick", { token: "auction_tick", run: finalizeAuctions }],
+  ["emailTick", { token: "email_tick", run: emailTick }],
+]);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -34,6 +42,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
+  // One-click unsubscribe: Gmail and Yahoo post a form to the address in the
+  // List-Unsubscribe header (campaigns.ts).
+  const unsubscribeToken = new URL(req.url).searchParams.get("unsubscribe");
+  if (unsubscribeToken !== null) {
+    try {
+      const result = await unsubscribe(unsubscribeToken);
+      return new Response(result.status === 200 ? "Unsubscribed" : "Unknown link", { status: result.status, headers: CORS });
+    } catch (e) {
+      console.error("api", "unsubscribe", e);
+      return new Response("Try again later", { status: 500, headers: CORS });
+    }
+  }
+
   let body: { name?: unknown; payload?: Record<string, unknown> };
   try {
     body = await req.json();
@@ -43,12 +64,23 @@ Deno.serve(async (req) => {
   const name = typeof body?.name === "string" ? body.name : "";
   if (!name) return reply({ error: "Missing function name" }, 400);
 
-  if (name === "auctionTick") {
+  const job = JOBS.get(name);
+  if (job) {
     const provided = req.headers.get("x-tick-token") || "";
-    const { data } = await supabaseAdmin.from("cron_tokens").select("token").eq("name", "auction_tick").maybeSingle();
+    const { data } = await supabaseAdmin.from("cron_tokens").select("token").eq("name", job.token).maybeSingle();
     const expected = (data as { token?: string } | null)?.token || "";
     if (!provided || !expected || !(await sameSecret(provided, expected))) return reply({ error: "Unauthorized" }, 401);
-    return reply(await finalizeAuctions());
+    return reply(await job.run());
+  }
+
+  if (name === "unsubscribe") {
+    try {
+      const result = await unsubscribe(body.payload?.["token"]);
+      return reply(result.data, result.status);
+    } catch (e) {
+      console.error("api", name, e);
+      return reply({ error: "server_error" }, 500);
+    }
   }
 
   const jwt = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "")?.[1] || "";

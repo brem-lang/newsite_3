@@ -33,6 +33,18 @@ function getTransport() {
 
 export const mailerConfigured = () => !!env("SMTP_HOST");
 
+/** Connects and signs in without sending. "" when the mail server is ready. */
+export async function mailerProblem(): Promise<string> {
+  const t = getTransport();
+  if (!t) return "smtp_not_configured";
+  try {
+    await t.verify();
+    return "";
+  } catch (e) {
+    return String((e as Error)?.message || e).slice(0, 500);
+  }
+}
+
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -73,8 +85,11 @@ export type MailResult = { ok: true } | { ok: false; error: string };
 /**
  * Sends one email. Never throws. `html` is a ready-made design from
  * emailRender.ts; without it, `body` is placed in the standard layout above.
+ * `headers` are added to the message as they are.
  */
-export async function sendMail(to: string, subject: string, body: string, html?: string): Promise<MailResult> {
+export async function sendMail(
+  to: string, subject: string, body: string, html?: string, headers?: Record<string, string>,
+): Promise<MailResult> {
   const t = getTransport();
   if (!t) return { ok: false, error: "smtp_not_configured" };
   const text = html ? body : absolutize(body);
@@ -85,6 +100,7 @@ export async function sendMail(to: string, subject: string, body: string, html?:
       subject,
       text,
       html: html || layout(subject, text),
+      ...(headers ? { headers } : {}),
     });
     return { ok: true };
   } catch (e) {

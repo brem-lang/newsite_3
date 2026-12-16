@@ -12,6 +12,7 @@ import BottomSheet from "@/components/ui/bottom-sheet";
 import useSwipe from "@/lib/useSwipe";
 import { cn } from "@/lib/utils";
 import PullToRefresh from "@/components/PullToRefresh";
+import { MaintenanceBanner } from "@/components/MaintenanceNotice";
 import { Button } from "@/components/ui/button";
 
 const noScroll = "[&::-webkit-scrollbar]:hidden [scrollbar-width:none]";
@@ -130,6 +131,7 @@ export default function MobileAuctionsHub({
       
       innerClassName="flex flex-col flex-1 min-h-0"
     >
+      <MaintenanceBanner className="shrink-0" />
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
         <div className="min-w-0">

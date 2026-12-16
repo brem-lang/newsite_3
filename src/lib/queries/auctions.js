@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { useAuctionPause } from "@/lib/auctionPause";
 import { auctionKeys, bidKeys, chatKeys, fulfilmentKeys, walletKeys } from "./keys";
 
 export const BID_PAGE = 50;
@@ -156,7 +157,15 @@ export const bidQueries = {
 
 /** `options` adds query settings for one screen (e.g. the guest home's slow poll). */
 export function useAuctionList(viewer, limit, options = {}) {
-  return useQuery({ ...auctionQueries.list(viewer, limit), ...options });
+  const query = useQuery({ ...auctionQueries.list(viewer, limit), ...options });
+  // Which auctions are live depends on whether the clocks are paused: a new
+  // array makes the screens that memoise on the list work it out again.
+  const pausedAt = useAuctionPause();
+  const data = useMemo(
+    () => (pausedAt === null || !query.data ? query.data : [...query.data]),
+    [query.data, pausedAt],
+  );
+  return { ...query, data };
 }
 
 /**

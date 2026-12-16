@@ -11,7 +11,7 @@ import { useConfirm } from "@/components/admin/ConfirmDialog";
 import TestBadge from "@/components/admin/TestBadge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { formatCountdownCompact } from "@/lib/auction";
+import { formatCountdownCompact, timeRemaining } from "@/lib/auction";
 import LiveAuctionMonitor, { computeLiveStats } from "@/components/admin/LiveAuctionMonitor";
 
 import { formatMoney } from "@/lib/currency";
@@ -207,7 +207,7 @@ export default function AdminLive() {
         0,
       ),
       belowMin: all.filter((s) => s.seated < s.seatTarget).length,
-      endingSoon: sorted.filter((a) => a.end_time && new Date(a.end_time).getTime() - now < 300_000)
+      endingSoon: sorted.filter((a) => a.end_time && timeRemaining(a, now) < 300_000)
         .length,
     };
   }, [stats, sorted, now]);
@@ -301,7 +301,7 @@ export default function AdminLive() {
 }
 
 function LiveRow({ auction: a, s, users, now, t, active, onSelect }) {
-  const remaining = a.end_time ? Math.max(0, new Date(a.end_time).getTime() - now) : 0;
+  const remaining = timeRemaining(a, now);
   const pct = Math.min(100, s.seatTarget ? (s.seated / s.seatTarget) * 100 : 0);
   const leaderId = s.isSealed ? s.closest?.user_id : a.highest_bidder_id;
   const leader = leaderId && users[leaderId];

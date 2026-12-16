@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import PullToRefresh from "@/components/PullToRefresh";
+import { MaintenanceBanner } from "@/components/MaintenanceNotice";
 import BidSpendSummary from "@/components/wallet/BidSpendSummary";
 
 const noScroll = "[&::-webkit-scrollbar]:hidden [scrollbar-width:none]";
@@ -69,6 +70,7 @@ export default function MobileWallet({
 
   return (
     <div className="app-shell z-10 flex flex-col overflow-hidden bg-background" dir={dir}>
+      <MaintenanceBanner className="shrink-0" />
       <PullToRefresh
         onRefresh={onRefresh}
         className={cn("flex-1 min-h-0 overscroll-contain pb-6", noScroll)}

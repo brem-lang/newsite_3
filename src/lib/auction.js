@@ -1,4 +1,5 @@
 import { formatNumber } from "@/lib/currency";
+import { auctionClock } from "@/lib/auctionPause";
 // Auction status helpers shared across pages.
 
 /**
@@ -22,7 +23,7 @@ export function effectiveStatus(auction, now = Date.now()) {
   // still see it among closed auctions. (Admin tells them apart itself.)
   if (auction.status === "ended" || auction.status === "archived") return "ended";
   if (auction.status === "live" && auction.end_time) {
-    const expired = now >= new Date(auction.end_time).getTime();
+    const expired = auctionClock(auction, now) >= new Date(auction.end_time).getTime();
     if (!expired) return "live";
     // Timer expired: only count as ended once seats are full. The backend
     // restarts the timer for another full duration when seats are still open,
@@ -34,7 +35,7 @@ export function effectiveStatus(auction, now = Date.now()) {
 
 export function timeRemaining(auction, now = Date.now()) {
   if (!auction || !auction.end_time) return 0;
-  return Math.max(0, new Date(auction.end_time).getTime() - now);
+  return Math.max(0, new Date(auction.end_time).getTime() - auctionClock(auction, now));
 }
 
 export function formatCountdown(ms) {

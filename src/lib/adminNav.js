@@ -1,7 +1,7 @@
 import {
   ActivitySquare, Gavel, FileText, Users, Sparkles, Palette, BarChart3, Radio, Trophy, Wallet, Send,
   ListFilter, CreditCard, PackageCheck, RotateCcw, UserCheck, Contact, Settings, Tags,
-  LifeBuoy, Ticket, Activity, KeyRound, History, ShieldCheck, Mail, Tag, Truck, Flag,
+  LifeBuoy, Ticket, Activity, History, ShieldCheck, Mail, Tag, Truck, Flag,
   LayoutDashboard, MessageSquare, Receipt, Server, SlidersHorizontal, Boxes, TrendingUp, FlaskConical
 } from "lucide-react";
 
@@ -35,7 +35,8 @@ export const SECTIONS = {
   system: { icon: Activity, label: (t) => t.admin.tabs.system },
   bidmonitor: { icon: ActivitySquare, label: (t) => t.admin.tabs.bidmonitor },
   activitylog: { icon: History, label: (t) => t.admin.tabs.activitylog },
-  apikeys: { icon: KeyRound, label: (t) => t.admin.tabs.apikeys },
+  // API keys (AdminApiKeys.jsx) is hidden: nothing checks the saved keys yet. To bring
+  // it back, list "apikeys" here, in GROUPS below and in adminPanels.js.
   reports: { icon: Flag, label: (t) => t.admin.tabs.reports },
   testmode: { icon: FlaskConical, label: (t) => t.admin.tabs.testmode || "Test mode" },
   settings: { icon: Settings, label: (t) => t.admin.tabs.settings },
@@ -51,7 +52,7 @@ export const GROUPS = [
   { id: "people", icon: Users, label: (t) => t.admin.groups.people, items: ["users", "roles", "participants", "verification"] },
   { id: "content", icon: Boxes, label: (t) => t.admin.groups.content, items: ["hero", "pages", "design"] },
   { id: "messaging", icon: MessageSquare, label: (t) => t.admin.groups.communication, items: ["broadcast", "notifications", "templates", "support"] },
-  { id: "ops", icon: Server, label: (t) => t.admin.groups.system, items: ["system", "activitylog", "apikeys", "reports", "testmode"] },
+  { id: "ops", icon: Server, label: (t) => t.admin.groups.system, items: ["system", "activitylog", "reports", "testmode"] },
   { id: "config", icon: SlidersHorizontal, label: (t) => t.admin.groups.config, items: ["settings", "shipping"] },
 ];
 

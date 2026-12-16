@@ -1,149 +1,238 @@
-import React, { useMemo, useState } from "react";
-import { Mail, MessageCircle, Bell, Users } from "lucide-react";
-import { useAdminUsers, useAdminAuctions, adminLookups, warmAdmin } from "@/lib/queries/admin";
-import { useI18n } from "@/lib/i18n";
+import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { BadgeCheck, Bell, Gavel, Mail, MessageCircle, Search, Send, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
+import { adminLookups, useAdminAuctions, warmAdmin } from "@/lib/queries/admin";
+import { broadcastMembersQuery, useBroadcastMembers, useSendBroadcast } from "@/lib/queries/broadcast";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/admin/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
-import { sendEmail, sendWhatsApp, sendInApp } from "@/lib/messaging";
+import { Textarea } from "@/components/ui/textarea";
 import SelectField from "@/components/ui/select-field";
 
-/** Route loader: the audience lists (users, auctions). */
-export const prefetch = (qc) => warmAdmin(qc, adminLookups.users(), adminLookups.auctions());
+const NONE = [];
+const LIST_LIMIT = 100;
+const CLOSED = ["ended", "voided", "voiding"];
+const EMPTY = { segment: "all", auctionId: "", subject: "", body: "" };
 
+/** Route loader: the verified members and the auctions. */
+export const prefetch = (qc) => warmAdmin(qc, broadcastMembersQuery(), adminLookups.auctions());
+
+/** Admin → Broadcast: one in-app message to many verified members. Email opens Admin → Emails. */
 export default function AdminBroadcast() {
-  const { t } = useI18n();
-  // Shared, cached lookups (the same reads other admin panels use).
-  const { data: accounts } = useAdminUsers();
-  // Broadcasts are for customers; staff accounts never get them.
-  const users = useMemo(() => accounts.filter((u) => u.account_type !== "staff"), [accounts]);
+  const { t, format } = useI18n();
+  const b = t.admin.broadcast;
+  const navigate = useNavigate();
+  const askConfirm = useConfirm();
+  const { data: members = NONE, isPending, error, refetch } = useBroadcastMembers();
   const { data: auctions } = useAdminAuctions();
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ channel: "inapp", segment: "all", auctionId: "", subject: "", body: "" });
+  const broadcast = useSendBroadcast();
+  const [form, setForm] = useState(EMPTY);
+  const [progress, setProgress] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const busy = broadcast.isPending;
 
+  // Sending runs in this tab, so closing it would stop the broadcast half-way.
+  useEffect(() => {
+    if (!busy) return undefined;
+    const warn = (e) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
 
   // Only auctions that are still running can be messaged; closed ones are hidden.
-  const activeAuctions = auctions.filter(
-    (a) => !["ended", "voided", "voiding"].includes(a.status)
-  );
+  const activeAuctions = useMemo(() => auctions.filter((a) => !CLOSED.includes(a.status) && !a.is_test), [auctions]);
 
-  const recipients = (() => {
-    if (form.segment === "all") return users;
-    if (form.segment === "winners") {
-      const ids = new Set(auctions.filter((a) => a.winner_id).map((a) => a.winner_id));
-      return users.filter((u) => ids.has(u.id));
-    }
-    if (form.segment === "auction" && form.auctionId) {
-      const a = auctions.find((x) => x.id === form.auctionId);
-      const ids = new Set(a?.subscriber_ids || []);
-      return users.filter((u) => ids.has(u.id));
-    }
-    return [];
-  })();
+  const segments = useMemo(() => {
+    const only = (ids) => { const wanted = new Set(ids); return members.filter((u) => wanted.has(u.id)); };
+    return {
+      all: members,
+      winners: only(auctions.map((a) => a.winner_id).filter(Boolean)),
+      auction: only(auctions.find((a) => a.id === form.auctionId)?.subscriber_ids || NONE),
+    };
+  }, [members, auctions, form.auctionId]);
+  const recipients = segments[form.segment];
 
-  const ChannelIcon = { inapp: Bell, email: Mail, whatsapp: MessageCircle }[form.channel];
+  const subject = form.subject.trim();
+  const body = form.body.trim();
+  const count = recipients.length;
+  const people = format(count === 1 ? b.memberOne : b.memberMany, { count });
+  const blocked = isPending || error ? null
+    : form.segment === "auction" && !form.auctionId ? b.needAuction
+      : !count ? b.noRecipients
+        : !subject || !body ? b.needMessage : null;
 
   const send = async () => {
-    if (recipients.length === 0) return toast.error(t.admin.broadcast.noRecipients);
-    if (!form.subject || !form.body) return;
-    setBusy(true);
-    let sent = 0;
-    for (const u of recipients) {
-      try {
-        if (form.channel === "email") await sendEmail(u, form.subject, form.body);
-        else if (form.channel === "inapp") await sendInApp(u, form.subject, form.body, "announcement");
-        else await sendWhatsApp(u, form.subject, form.body);
-        sent++;
-      } catch (e) {
-        // continue
-      }
+
+    const ok = await askConfirm({
+      title: format(b.confirmTitle, { people }),
+      description: format(b.confirmDesc, { subject }),
+      confirmLabel: b.send,
+    });
+    if (!ok) return;
+    setProgress(null);
+    try {
+      const { sent, failed } = await broadcast.mutateAsync({
+        recipients, subject, body,
+        onProgress: (done, total) => setProgress({ done, total }),
+      });
+      if (!sent) return toast.error(b.noneSent);
+      if (failed) toast.warning(format(b.partlySent, { sent, failed }));
+      else toast.success(b.sent.replace("{count}", sent));
+      set({ subject: "", body: "" });
+    } catch (e) {
+      toast.error(e.message || b.noneSent);
     }
-    setBusy(false);
-    if (form.channel === "whatsapp") toast.success(t.admin.broadcast.waNote);
-    else toast.success(t.admin.broadcast.sent.replace("{count}", sent));
-    setForm({ ...form, subject: "", body: "" });
   };
 
-  const channels = [
-    { id: "inapp", label: t.admin.broadcast.inapp, icon: Bell },
-    { id: "email", label: t.admin.broadcast.email, icon: Mail },
-    { id: "whatsapp", label: t.admin.broadcast.whatsapp, icon: MessageCircle }
-  ];
-
   return (
-    <div className="space-y-6">
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-5">
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-            <div>
-              <Label className="text-xs">{t.admin.broadcast.channel}</Label>
-              <div className="grid grid-cols-3 gap-2 mt-1.5">
-                {channels.map((c) => (
-                  <button key={c.id} onClick={() => setForm({ ...form, channel: c.id })}
-                    className={cn("flex items-center justify-center gap-2 h-11 rounded-xl text-sm font-medium border transition-colors",
-                      form.channel === c.id ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-secondary/60")}>
-                    <c.icon className="w-4 h-4" />{c.label}
-                  </button>
-                ))}
-              </div>
+    <div className="grid gap-4 admin-fit lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card">
+        <fieldset disabled={busy} className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-5">
+          <div role="group" aria-label={b.channel} className="space-y-2">
+            <p className="text-sm font-medium">{b.channel}</p>
+            <div className="grid grid-cols-3 gap-2">
+              <ChannelButton icon={Bell} label={b.inapp} active />
+              <ChannelButton icon={Mail} label={b.email} onClick={() => navigate({ to: "/admin/$section", params: { section: "templates" } })} />
+              <ChannelButton icon={MessageCircle} label={b.whatsapp} badge={b.unavailable} disabled />
             </div>
+            <p className="text-xs text-muted-foreground">{b.emailHint}</p>
+          </div>
 
-            <div>
-              <Label className="text-xs">{t.admin.broadcast.recipients}</Label>
-              <SelectField value={form.segment} onChange={(e) => setForm({ ...form, segment: e.target.value })}
-                className="w-full mt-1.5 h-10 rounded-md border border-input bg-background px-3 text-sm">
-                <option value="all">{t.admin.broadcast.all}</option>
-                <option value="winners">{t.admin.broadcast.winners}</option>
-                <option value="auction">{t.admin.broadcast.auction}</option>
-              </SelectField>
+          <div role="group" aria-label={b.audience} className="space-y-2">
+            <p className="text-sm font-medium">{b.audience}</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <AudienceCard icon={Users} label={b.all} hint={b.allHint} count={isPending || error ? null : segments.all.length} active={form.segment === "all"} onClick={() => set({ segment: "all" })} />
+              <AudienceCard icon={Trophy} label={b.winners} hint={b.winnersHint} count={isPending || error ? null : segments.winners.length} active={form.segment === "winners"} onClick={() => set({ segment: "winners" })} />
+              <AudienceCard icon={Gavel} label={b.auction} hint={b.auctionHint} count={isPending || error || !form.auctionId ? null : segments.auction.length} active={form.segment === "auction"} onClick={() => set({ segment: "auction" })} />
             </div>
-
             {form.segment === "auction" && (
-              <div>
-                <Label className="text-xs">{t.admin.broadcast.selectAuction}</Label>
-                <SelectField value={form.auctionId} onChange={(e) => setForm({ ...form, auctionId: e.target.value })}
-                  className="w-full mt-1.5 h-10 rounded-md border border-input bg-background px-3 text-sm">
-                  <option value="">—</option>
-                  {activeAuctions.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-                </SelectField>
-              </div>
+              <SelectField value={form.auctionId} onChange={(e) => set({ auctionId: e.target.value })} disabled={busy} aria-label={b.selectAuction} className="h-9 w-full">
+                <option value="">{b.selectAuction}</option>
+                {activeAuctions.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+              </SelectField>
             )}
-
-            <div>
-              <Label className="text-xs">{t.admin.broadcast.subject}</Label>
-              <Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="mt-1.5" />
-            </div>
-            <div>
-              <Label className="text-xs">{t.admin.broadcast.body}</Label>
-              <textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={6}
-                className="w-full mt-1.5 rounded-md border border-input bg-background px-3 py-2 text-sm" />
-            </div>
-
-            {form.channel === "whatsapp" && (
-              <p className="text-xs text-warning bg-warning/10 border border-warning/25 rounded-lg px-3 py-2">{t.admin.broadcast.waNote}</p>
-            )}
-
-            <Button onClick={send} disabled={busy} className="w-full gap-2">
-              <ChannelIcon className="w-4 h-4" />{busy ? t.admin.broadcast.sending : t.admin.broadcast.send}
-            </Button>
           </div>
-        </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
-          <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2"><Users className="w-4 h-4" />{t.admin.broadcast.recipients}</h3>
-          <p className="font-display text-3xl font-bold">{recipients.length}</p>
-          <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
-            {recipients.slice(0, 50).map((u) => (
-              <div key={u.id} className="py-2 text-sm">
-                <p className="font-medium truncate">{u.full_name || u.email}</p>
-                {u.email && <p className="text-xs text-muted-foreground">{u.email}</p>}
-              </div>
-            ))}
+          <div className="space-y-2">
+            <Label htmlFor="broadcast-subject">{b.subject}</Label>
+            <Input id="broadcast-subject" value={form.subject} maxLength={120} onChange={(e) => set({ subject: e.target.value })} placeholder={b.subjectPlaceholder} className="h-9 rounded-lg" />
           </div>
+          <div className="flex min-h-[200px] flex-1 flex-col gap-2">
+            <Label htmlFor="broadcast-body">{b.body}</Label>
+            <Textarea id="broadcast-body" value={form.body} onChange={(e) => set({ body: e.target.value })} placeholder={b.bodyPlaceholder} className="flex-1 resize-none rounded-lg" />
+          </div>
+        </fieldset>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
+          <p role="status" className="min-w-0 text-xs text-muted-foreground">
+            {busy ? (progress ? format(b.progress, progress) : b.sending) : blocked || (isPending || error ? "" : format(b.ready, { people }))}
+          </p>
+          <Button size="sm" onClick={send} disabled={busy || isPending || !!error || !!blocked} className="ms-auto gap-1.5 px-4">
+            <Send className="h-3.5 w-3.5" aria-hidden="true" /> {busy ? b.sending : b.send}
+          </Button>
         </div>
+      </section>
+
+      <div className="flex min-h-0 min-w-0 flex-col gap-4">
+        <section className="flex min-h-0 shrink-0 flex-col rounded-2xl border border-border bg-card p-4">
+          <h3 className="mb-3 text-sm font-medium">{b.preview}</h3>
+          <Preview subject={subject || b.subjectPlaceholder} body={body || b.bodyPlaceholder} b={b} />
+        </section>
+        <Recipients people={recipients} loading={isPending} error={error} onRetry={refetch} b={b} format={format} />
       </div>
     </div>
+  );
+}
+
+function ChannelButton({ icon: Icon, label, badge, active = false, ...props }) {
+  return (
+    <button
+      type="button" aria-pressed={active} {...props}
+      className={cn(
+        "flex min-h-9 flex-wrap items-center justify-center gap-x-2 rounded-lg border px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "border-accent bg-accent/10 text-accent" : "border-border enabled:hover:bg-secondary/60",
+        badge && "cursor-not-allowed border-dashed text-muted-foreground",
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> {label}
+      {badge && <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px]">{badge}</span>}
+    </button>
+  );
+}
+
+function AudienceCard({ icon: Icon, label, hint, count, active, onClick }) {
+  return (
+    <button
+      type="button" aria-pressed={active} onClick={onClick}
+      className={cn(
+        "flex flex-col rounded-xl border p-3 text-start transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "border-accent bg-accent/10" : "border-border hover:bg-secondary/60",
+      )}
+    >
+      <span className="flex w-full items-center gap-2">
+        <Icon className={cn("h-4 w-4 shrink-0", active ? "text-accent" : "text-muted-foreground")} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
+        <span className="text-sm font-semibold tabular-nums">{count ?? "—"}</span>
+      </span>
+      <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>
+    </button>
+  );
+}
+
+/** Roughly what members get: a row in their bell. */
+function Preview({ subject, body, b }) {
+  return (
+    <div className="rounded-lg border border-border bg-background px-4 py-3">
+      <p className="break-words text-sm font-medium">{subject}</p>
+      <p className="mt-0.5 line-clamp-3 break-words text-xs text-muted-foreground">{body}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{b.justNow}</p>
+    </div>
+  );
+}
+
+function Recipients({ people, loading, error, onRetry, b, format }) {
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const found = term ? people.filter((u) => `${u.full_name || ""} ${u.email || ""}`.toLowerCase().includes(term)) : people;
+  return (
+    <section className="flex min-h-64 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card lg:min-h-0">
+      <div className="space-y-3 border-b border-border p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{b.recipients}</h3>
+          {!loading && !error && <span className="text-sm font-semibold tabular-nums">{people.length}</span>}
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <BadgeCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" /> {b.verifiedOnly}
+        </p>
+        <div className="relative">
+          <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={b.search} aria-label={b.search} className="h-9 rounded-lg ps-9" />
+        </div>
+      </div>
+      <div className="max-h-80 min-h-0 flex-1 overflow-y-auto lg:max-h-none">
+        {error ? (
+          <div className="p-6 text-center text-sm text-muted-foreground">
+            <p className="mb-3">{b.loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => onRetry()}>{b.retry}</Button>
+          </div>
+        ) : loading ? null : !found.length ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">{term ? b.noMatch : b.noRecipients}</p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {found.slice(0, LIST_LIMIT).map((u) => (
+              <li key={u.id} className="px-4 py-2">
+                <p className="truncate text-sm font-medium">{u.full_name || u.email}</p>
+                {u.full_name && u.email && <p className="truncate text-xs text-muted-foreground">{u.email}</p>}
+              </li>
+            ))}
+            {found.length > LIST_LIMIT && <li className="px-4 py-3 text-center text-xs text-muted-foreground">{format(b.more, { count: found.length - LIST_LIMIT })}</li>}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }

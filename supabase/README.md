@@ -92,6 +92,38 @@ Add to the `functions` service `environment:`:
     SMTP_FROM: ${SMTP_ADMIN_EMAIL}
     SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
 
+### Member verification
+
+Confirming the email address verifies a member, so they can join and bid at
+once (`migrations/20261224000000_auto_verify_on_email_confirm.sql`). Read the
+note at the top of that file before running it: it also verifies members who
+are already waiting. Keep `ENABLE_EMAIL_AUTOCONFIRM=false`, and make sure the
+codes arrive: without them nobody new can join. Staff can still verify or
+reject members in Admin → Verification.
+
+### Maintenance mode
+
+Switched in Admin → System or Settings (`site_settings.maintenance_mode`).
+While it is on, the `api` function refuses joins and bids, and starts or ends
+no auction by itself. Switching it off moves each live auction's end time
+forward by the length of the pause
+(`migrations/20261225000000_maintenance_pauses_auctions.sql`). Run that
+migration before updating the function; without it, auctions whose time ran out
+during maintenance end as soon as it is switched off.
+
+### Announcements
+
+Staff send announcements from Admin → Emails. `pg_cron` runs `email-tick` every
+minute; while something is waiting it calls the `api` function (`emailTick`),
+which sends the next few emails. See `migrations/20261223000000_email_campaigns.sql`.
+
+- Speed: 5 emails a minute over all campaigns. To change it, add
+  `EMAIL_CAMPAIGN_PER_MINUTE` to the `functions` service. Sign-up codes share the
+  domain's hourly limit, so keep 60 × this well below it.
+- Unsubscribe links use `SITE_URL`: `/unsubscribe` on the site, and
+  `/functions/v1/api?unsubscribe=…` for the button in Gmail and Yahoo.
+- Errors per email: `select email, error from email_campaign_recipients where status = 'failed'`.
+
 ### 4. Apply and test
 
 Deploy the front end first (so the templates are online), then the function
