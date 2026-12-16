@@ -12,7 +12,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 
 const env = (k: string) => Deno.env.get(k) || "";
 
-const SITE_URL = env("SITE_URL").replace(/\/+$/, "");
+export const SITE_URL = env("SITE_URL").replace(/\/+$/, "");
 const SENDER_NAME = env("SMTP_SENDER_NAME") || "BidKita";
 
 // deno-lint-ignore no-explicit-any
@@ -70,18 +70,21 @@ function layout(subject: string, text: string) {
 
 export type MailResult = { ok: true } | { ok: false; error: string };
 
-/** Sends one email. Never throws. */
-export async function sendMail(to: string, subject: string, body: string): Promise<MailResult> {
+/**
+ * Sends one email. Never throws. `html` is a ready-made design from
+ * emailRender.ts; without it, `body` is placed in the standard layout above.
+ */
+export async function sendMail(to: string, subject: string, body: string, html?: string): Promise<MailResult> {
   const t = getTransport();
   if (!t) return { ok: false, error: "smtp_not_configured" };
-  const text = absolutize(body);
+  const text = html ? body : absolutize(body);
   try {
     await t.sendMail({
       from: { name: SENDER_NAME, address: env("SMTP_FROM") || env("SMTP_USER") },
       to,
       subject,
       text,
-      html: layout(subject, text),
+      html: html || layout(subject, text),
     });
     return { ok: true };
   } catch (e) {

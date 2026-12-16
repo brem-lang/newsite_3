@@ -6,7 +6,8 @@
 import { supabaseAdmin } from "./client.ts";
 import { createTestAuction, reconcileAuctionPayments, testModeStatus, stopTestAuctions, deleteTestData } from "./testmode.ts";
 import { getParticipantFile } from "./participantfile.ts";
-import { sendMail, type MailResult } from "./mailer.ts";
+import { sendMail, SITE_URL, type MailResult } from "./mailer.ts";
+import { allBlocks, MAX_BLOCKS, MAX_DESIGN_BYTES, renderEmail, type EmailDesign } from "./emailRender.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
@@ -2167,6 +2168,53 @@ async function sendEmail(_actor: Row, body: Payload) {
   return ok();
 }
 
+/** Auctions used by a design's auction cards, by id. */
+async function designAuctions(design: EmailDesign): Promise<Record<string, Row>> {
+  const ids = [...new Set(allBlocks(design.blocks).filter((b) => b.type === "auction").map((b) => String(b["auction_id"] || "")))]
+    .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return {};
+  const { data } = await admin.from("auctions")
+    .select("id, title, image_url, market_price, entry_fee, status, scheduled_start_time, end_time").in("id", ids);
+  return Object.fromEntries((data || []).map((a: Row) => [a["id"], a]));
+}
+
+/**
+ * Email builder: sends the design on screen (saved or not) to the staff member
+ * who asked, and to nobody else. Codes and links in account emails are samples.
+ */
+async function sendTestEmail(actor: Row, body: Payload) {
+  const to = String(actor["email"] || "");
+  if (!to) return fail("Your staff account has no email address");
+  const raw = body["design"] || {};
+  if (!Array.isArray(raw["blocks"]) || allBlocks(raw["blocks"]).length > MAX_BLOCKS || JSON.stringify(raw).length > MAX_DESIGN_BYTES) {
+    return fail("This email is too large to send");
+  }
+  const design: EmailDesign = {
+    kind: raw["kind"] === "account" ? "account" : "announcement",
+    key: raw["key"] ? String(raw["key"]) : null,
+    subject: String(raw["subject"] || ""),
+    preview_text: String(raw["preview_text"] || ""),
+    blocks: raw["blocks"].filter((b: Row) => b && typeof b === "object"),
+    settings: raw["settings"] && typeof raw["settings"] === "object" ? raw["settings"] : {},
+  };
+  if (!design.subject.trim()) return fail("Add a subject first");
+  if (!SITE_URL) return fail("Email sending isn't set up yet (SITE_URL not configured)", 502);
+
+  const fullName = String(actor["full_name"] || "").trim();
+  const email = renderEmail(design, {
+    siteUrl: SITE_URL,
+    vars: { first_name: fullName.split(/\s+/)[0] || "", full_name: fullName, email: to, new_email: "new.address@example.com" },
+    auctions: await designAuctions(design),
+    ...(design.kind === "account" ? { code: "123456", confirmUrl: `${SITE_URL}/` } : {}),
+  });
+  const res = await sendMail(to, `[Test] ${email.subject}`, email.text, email.html);
+  if (!res.ok) {
+    console.error(`test email failed: ${res.error}`);
+    return fail(res.error === "smtp_not_configured" ? "Email sending isn't set up yet (SMTP not configured)" : "Email could not be sent", 502);
+  }
+  return ok({ ok: true, to });
+}
+
 /**
  * The scheduled tick (and any viewer's list sync): starts due auctions, ends
  * expired ones, invoices winners and notifies them. It never reopens an ended
@@ -2796,6 +2844,7 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   setStaffRole,
   removeStaffAccess,
   sendEmail,
+  sendTestEmail,
   createTestAuction,
   reconcileAuctionPayments,
   testModeStatus,
@@ -2841,6 +2890,7 @@ const ACTION_CAPABILITY: Record<string, string> = {
   voidWin: "winners.manage",
   updateFulfilment: "fulfilment.manage",
   sendEmail: "messaging.send",
+  sendTestEmail: "messaging.send",
   voidAuction: "auctions.void",
   startAuction: "auctions.manage",
   closeAuction: "auctions.manage",

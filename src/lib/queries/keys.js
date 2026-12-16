@@ -172,6 +172,7 @@ export const adminKeys = {
   categories: () => admin("categories"),
   content: () => admin("content"),
   coupons: () => admin("coupons"),
+  emailTemplates: () => admin("emailTemplates"),
   hero: () => admin("hero"),
   settings: () => admin("settings", "global"),
 };

@@ -35,6 +35,7 @@ const TABLES: Record<string, string> = {
   Category: "categories",
   Content: "contents",
   Coupon: "coupons",
+  EmailTemplate: "email_templates",
   Fulfilment: "fulfilments",
   Notification: "notifications",
   Page: "pages",
