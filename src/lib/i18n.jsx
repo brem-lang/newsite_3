@@ -674,6 +674,7 @@ const translations = {
     proof: {
       label: "Proof of payment",
       hint: "Screenshot or photo of your payment receipt",
+      formats: "JPG, PNG, WebP or HEIC only",
       choose: "Add screenshot",
       replace: "Replace",
       remove: "Remove image",
@@ -684,7 +685,7 @@ const translations = {
       privacy: "Only our payments team sees this",
       payThenUpload: "Pay using the details above, then attach a screenshot of your payment.",
       required: "Attach a screenshot of your payment to continue.",
-      errNotImage: "Choose a photo or screenshot (JPG, PNG or WebP).",
+      errNotImage: "This file type isn't allowed. Use a JPG, PNG, WebP or HEIC image.",
       errTooLarge: "This image is too large. Try a screenshot instead.",
       errDecode: "This image can't be read. Try a JPG or PNG screenshot.",
       errUpload: "Upload failed. Check your connection and try again.",

@@ -23,9 +23,25 @@ class ProofError extends Error {
   }
 }
 
-const looksLikeImage = (file) =>
-  (file?.type || "").startsWith("image/") ||
-  /\.(jpe?g|png|webp|heic|heif|avif|gif|bmp)$/i.test(file?.name || "");
+/** What the file picker offers. HEIC/HEIF is the iPhone camera format; it is converted like the rest. */
+export const PROOF_ACCEPT =
+  ".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif";
+
+const HEIF_BRANDS = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"];
+
+/**
+ * JPG, PNG, WebP or HEIC by the file's first bytes. The name and declared type are
+ * ignored: both can be faked, and the picker's filter doesn't apply to dropped files.
+ */
+async function isAllowedImage(file) {
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const ascii = (from, to) => String.fromCharCode(...b.slice(from, to));
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v);
+  const webp = ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+  const heif = ascii(4, 8) === "ftyp" && HEIF_BRANDS.includes(ascii(8, 12));
+  return jpeg || png || webp || heif;
+}
 
 /** Decode with createImageBitmap, falling back to <img> (Safari decodes HEIC that way). */
 async function decode(file) {
@@ -55,8 +71,13 @@ const toBlob = (canvas, type, quality) =>
 
 /** File -> small WebP/JPEG Blob, or throws a ProofError with an i18n code. */
 export async function compressProof(file) {
-  if (!file || !looksLikeImage(file)) throw new ProofError("proof_not_image");
+  if (!file) throw new ProofError("proof_not_image");
   if (file.size > MAX_INPUT_BYTES) throw new ProofError("proof_too_large");
+  // An unreadable file (e.g. a cloud photo that isn't downloaded) is not "the wrong type".
+  const allowed = await isAllowedImage(file).catch(() => {
+    throw new ProofError("proof_decode");
+  });
+  if (!allowed) throw new ProofError("proof_not_image");
 
   const img = await decode(file);
   const w0 = img.width || img.naturalWidth;

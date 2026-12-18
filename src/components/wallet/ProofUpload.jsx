@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, CheckCircle2, AlertCircle, X, Lock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { compressProof, uploadProof, proofErrorText } from "@/lib/proofImage";
+import { compressProof, uploadProof, proofErrorText, PROOF_ACCEPT } from "@/lib/proofImage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +86,7 @@ export default function ProofUpload({ proof, label, hint, compact = false, class
         ref={inputRef}
         id={id}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
+        accept={PROOF_ACCEPT}
         className="sr-only"
         onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }}
       />
@@ -119,6 +119,7 @@ export default function ProofUpload({ proof, label, hint, compact = false, class
           {proof.busy ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
           <span className="text-sm font-medium">{proof.busy ? p.preparing : p.choose}</span>
           <span className="text-[11px] text-muted-foreground">{hint || p.hint}</span>
+          <span className="text-[11px] text-muted-foreground">{p.formats}</span>
         </button>
       )}
       {!proof.preview && proof.error ? <p className="text-xs">{statusLine}</p> : null}
