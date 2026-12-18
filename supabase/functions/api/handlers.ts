@@ -1370,7 +1370,10 @@ async function topupProofUrl(actor: Row, body: Payload) {
   const sign = async (path: string | null) => {
     if (!path || purged) return null;
     const { data } = await admin.storage.from(PROOF_BUCKET).createSignedUrl(path, PROOF_VIEW_SECONDS);
-    return data?.signedUrl || null;
+    if (!data?.signedUrl) return null;
+    // Signed against the internal SUPABASE_URL (http://kong:8000), which browsers can't reach.
+    const u = new URL(data.signedUrl);
+    return SITE_URL ? `${SITE_URL}${u.pathname}${u.search}` : data.signedUrl;
   };
   const [proofUrl, receivedUrl] = await Promise.all([sign(txn["proof_path"]), sign(txn["received_proof_path"])]);
 
