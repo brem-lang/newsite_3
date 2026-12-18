@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  KeyRound, MailPlus, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Search, ShieldCheck, ShieldOff, Trash2, UserPlus,
+  KeyRound, MoreHorizontal, PauseCircle, Pencil, PlayCircle, Search, ShieldCheck, ShieldOff, Trash2, UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import AdminPagination from "@/components/admin/AdminPagination";
 import EditUserDialog from "@/components/admin/EditUserDialog";
 import SetPasswordDialog from "@/components/admin/SetPasswordDialog";
+import AddStaffDialog from "@/components/admin/AddStaffDialog";
 import { useConfirm } from "@/components/admin/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,12 +42,14 @@ function staffState(u) {
   if (!u.has_access) return "removed";
   if (u.paused) return "suspended";
   if (u.invite_pending) return "invited";
+  if (u.must_change_password) return "setup";
   return "active";
 }
 
 const stateStyle = {
   active: "bg-success/15 text-success",
   invited: "bg-warning/15 text-warning",
+  setup: "bg-primary/10 text-primary",
   suspended: "bg-destructive/15 text-destructive",
   removed: "bg-secondary text-muted-foreground",
 };
@@ -73,7 +76,7 @@ export default function AdminStaff() {
   const total = staffQuery.data?.total ?? 0;
   const { data: roles = NONE } = useAdminData(adminKeys.rolesList(), loadRoles);
 
-  const [invite, setInvite] = useState(null); // { email, role }
+  const [adding, setAdding] = useState(false);
   const [roleEdit, setRoleEdit] = useState(null); // { user, role }
   const [editUser, setEditUser] = useState(null);
   const [pwUser, setPwUser] = useState(null);
@@ -104,11 +107,6 @@ export default function AdminStaff() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const sendInvite = async () => {
-    const ok = await run("inviteUser", invite, (data) => (data?.converted ? s.converted : s.invited));
-    if (ok) setInvite(null);
   };
 
   const saveRole = async () => {
@@ -156,7 +154,7 @@ export default function AdminStaff() {
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.admin.users.search} className="h-9 rounded-lg ps-9" />
         </div>
         <span className="text-xs text-muted-foreground tabular-nums">{total} {"staff"}</span>
-        <Button size="sm" onClick={() => setInvite({ email: "", role: "" })} className="ms-auto gap-1.5 px-4 text-xs"><UserPlus className="w-3.5 h-3.5" />{s.invite}</Button>
+        <Button size="sm" onClick={() => setAdding(true)} className="ms-auto gap-1.5 px-4 text-xs"><UserPlus className="w-3.5 h-3.5" />{s.add.button}</Button>
       </div>
 
       {total === 0 ? (
@@ -205,20 +203,15 @@ export default function AdminStaff() {
                               <DropdownMenuItem onSelect={() => setRoleEdit({ user: u, role: u.staff_role || "" })}>
                                 <ShieldCheck className="w-4 h-4" />{state === "removed" ? s.restore : s.changeRole}
                               </DropdownMenuItem>
-                              {state === "invited" && (
-                                <DropdownMenuItem onSelect={() => run("inviteUser", { email: u.email, role: u.staff_role }, s.invited)}>
-                                  <MailPlus className="w-4 h-4" />{s.resend}
-                                </DropdownMenuItem>
-                              )}
                               <DropdownMenuItem onSelect={() => setEditUser(u)}><Pencil className="w-4 h-4" />{s.editName}</DropdownMenuItem>
+                              {state !== "removed" && (
+                                <DropdownMenuItem onSelect={() => setPwUser(u)}><KeyRound className="w-4 h-4" />{state === "invited" ? s.activate : s.setPassword}</DropdownMenuItem>
+                              )}
                               {state !== "invited" && state !== "removed" && (
-                                <>
-                                  <DropdownMenuItem onSelect={() => setPwUser(u)}><KeyRound className="w-4 h-4" />{s.setPassword}</DropdownMenuItem>
-                                  <DropdownMenuItem onSelect={() => togglePause(u)}>
-                                    {u.paused ? <PlayCircle className="w-4 h-4" /> : <PauseCircle className="w-4 h-4" />}
-                                    {u.paused ? t.admin.users.unpause : t.admin.users.pause}
-                                  </DropdownMenuItem>
-                                </>
+                                <DropdownMenuItem onSelect={() => togglePause(u)}>
+                                  {u.paused ? <PlayCircle className="w-4 h-4" /> : <PauseCircle className="w-4 h-4" />}
+                                  {u.paused ? t.admin.users.unpause : t.admin.users.pause}
+                                </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />
                               {state !== "invited" && state !== "removed" ? (
@@ -243,35 +236,6 @@ export default function AdminStaff() {
           <AdminPagination page={page} pageSize={pageSize} total={total} onPage={setPage} onPageSize={setPageSize} />
         </div>
       )}
-
-      <Dialog open={!!invite} onOpenChange={(o) => !o && setInvite(null)}>
-        <DialogContent>
-          <DialogForm onSubmit={(e) => { e.preventDefault(); sendInvite(); }}>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2"><UserPlus className="w-4 h-4" />{s.invite}</DialogTitle>
-              <DialogDescription>{s.inviteHint}</DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4">
-              <div>
-                <Label htmlFor="staff-email">{t.admin.users.inviteEmail}</Label>
-                <Input id="staff-email" type="email" required value={invite?.email || ""} onChange={(e) => setInvite({ ...invite, email: e.target.value })} className="mt-1" />
-              </div>
-              <div>
-                <Label htmlFor="staff-role">{t.admin.users.inviteRole}</Label>
-                <SelectField id="staff-role" value={invite?.role || ""} onChange={(e) => setInvite({ ...invite, role: e.target.value })} className={selectCls}>
-                  <option value="">{s.chooseRole}</option>
-                  {assignable.map((r) => <option key={r.id} value={r.slug}>{r.name}</option>)}
-                </SelectField>
-                {roleInfo(invite?.role) && <p className="text-xs text-muted-foreground mt-1">{roleInfo(invite?.role)}</p>}
-              </div>
-            </div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">{t.admin.cancel}</Button></DialogClose>
-              <Button type="submit" disabled={busy || !invite?.email || !invite?.role}>{busy ? t.admin.users.inviting : t.admin.users.inviteSend}</Button>
-            </DialogFooter>
-          </DialogForm>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={!!roleEdit} onOpenChange={(o) => !o && setRoleEdit(null)}>
         <DialogContent size="sm">
@@ -299,7 +263,8 @@ export default function AdminStaff() {
       </Dialog>
 
       <EditUserDialog user={editUser} staff open={!!editUser} onOpenChange={(o) => !o && setEditUser(null)} onSaved={reload} />
-      <SetPasswordDialog user={pwUser} open={!!pwUser} onOpenChange={(o) => !o && setPwUser(null)} />
+      <AddStaffDialog open={adding} onOpenChange={setAdding} roles={assignable} onAdded={reload} />
+      <SetPasswordDialog staff user={pwUser} open={!!pwUser} onOpenChange={(o) => !o && setPwUser(null)} onSaved={reload} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 
 const MIN = 8;
@@ -12,7 +13,7 @@ const MAX = 72;
 // No look-alike characters (0/O, 1/l/I) so it can be read out to someone.
 const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 
-function generatePassword(length = 12) {
+export function generatePassword(length = 12) {
   const bytes = new Uint32Array(length);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (n) => CHARS[n % CHARS.length]).join("");
@@ -21,6 +22,7 @@ function generatePassword(length = 12) {
 const ERRORS = {
   password_too_short: `The password must be at least ${MIN} characters.`,
   password_too_long: `The password can be at most ${MAX} characters.`,
+  password_is_email: "The password can't be the email address.",
 };
 
 /**
@@ -28,17 +30,19 @@ const ERRORS = {
  * for someone who can't receive the reset email. The member is told by an
  * in-app notification; the admin passes the new password on themselves.
  */
-export default function SetPasswordDialog({ user, open, onOpenChange }) {
+export default function SetPasswordDialog({ user, open, onOpenChange, staff = false, onSaved }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [forceChange, setForceChange] = useState(true);
 
   useEffect(() => {
     if (open) {
       setPassword("");
       setConfirm("");
       setShow(false);
+      setForceChange(true);
     }
   }, [open]);
 
@@ -68,12 +72,13 @@ export default function SetPasswordDialog({ user, open, onOpenChange }) {
     if (!valid || busy) return;
     setBusy(true);
     try {
-      const res = await base44.functions.invoke("setUserPassword", { user_id: user.id, password });
+      const res = await base44.functions.invoke("setUserPassword", { user_id: user.id, password, ...(staff ? { force_change: forceChange } : {}) });
       if (res.data?.error) {
         toast.error(ERRORS[res.data.error] || res.data.error);
         return;
       }
       toast.success(`New password set for ${name}`);
+      onSaved?.();
       onOpenChange(false);
     } catch (e) {
       toast.error(e.message || "Error");
@@ -155,6 +160,16 @@ export default function SetPasswordDialog({ user, open, onOpenChange }) {
               />
               {mismatch ? <p className="text-xs text-destructive">The passwords don't match.</p> : null}
             </div>
+
+            {staff ? (
+              <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+                <Checkbox checked={forceChange} onCheckedChange={(v) => setForceChange(v === true)} className="mt-0.5" />
+                <span>
+                  Ask them to change it when they next sign in
+                  <span className="block text-xs text-muted-foreground">Recommended, so only they know their password. Until they change it, they can't use the admin panel.</span>
+                </span>
+              </label>
+            ) : null}
           </div>
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>

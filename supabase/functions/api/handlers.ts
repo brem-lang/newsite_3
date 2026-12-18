@@ -2296,10 +2296,22 @@ async function setUserPassword(actor: Row, body: Payload) {
   if (target["is_super"] && !actor["is_super"]) return fail("Cannot edit a super admin", 403);
   if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can change a staff password", 403);
 
-  const { error } = await admin.auth.admin.updateUserById(String(userId), { password });
+  // Staff: a super admin vouches for the account, so a never-accepted email
+  // invitation becomes a working account; and by default they must replace
+  // the password before their staff rights come back.
+  const staffAccount = isStaff(target) && !target["is_super"] && target["id"] !== actor["id"];
+  const forceChange = staffAccount && body["force_change"] !== false;
+  const { error } = await admin.auth.admin.updateUserById(
+    String(userId),
+    staffAccount ? { password, email_confirm: true } : { password },
+  );
   if (error) return fail(error.message, 422);
+  if (staffAccount) {
+    await mustWrite(admin.from("profiles").update({ must_change_password: forceChange }).eq("id", String(userId)));
+  }
 
-  await logAdminAction(actor, "user_password_set", "user", String(userId), String(target["email"] || ""));
+  await logAdminAction(actor, "user_password_set", "user", String(userId),
+    `${target["email"] || ""}${forceChange ? " (must change it at next sign-in)" : ""}`);
   await notify({
     user_id: userId,
     title: "Password changed",
@@ -2310,46 +2322,135 @@ async function setUserPassword(actor: Row, body: Payload) {
 }
 
 /**
- * Invites a staff member with a role. Customers are never invited: they sign up.
- * Everything is checked before the email goes out.
+ * Adds a staff member with a password the super admin chooses. Nothing is
+ * emailed and nothing needs verifying: the account works as soon as it's saved.
+ * Customers are never added here: they sign up themselves.
+ * With force_change (the default) the staff member holds no staff rights until
+ * they replace the password (see changeOwnPassword and has_role in the database).
  */
-async function inviteUser(actor: Row, body: Payload) {
-  if (!actor["is_super"]) return fail("Only a super admin can invite staff", 403);
+const STAFF_ADDS_PER_HOUR = 20;
+
+function checkNewPassword(password: unknown, email: string): string | null {
+  if (typeof password !== "string" || password.length < 8) return "password_too_short";
+  if (password.length > 72) return "password_too_long";
+  if (password.trim().toLowerCase() === email.toLowerCase()) return "password_is_email";
+  return null;
+}
+
+async function addStaff(actor: Row, body: Payload) {
+  if (!actor["is_super"]) return fail("Only a super admin can add staff", 403);
   const email = String(body["email"] || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail("Enter a valid email address");
+  const fullName = String(body["full_name"] || "").trim().replace(/\s+/g, " ").slice(0, 100);
+  if (fullName.length < 2) return fail("Enter their full name");
+  const password = body["password"];
+  const badPassword = checkNewPassword(password, email);
+  if (badPassword) return fail(badPassword, 422);
+  const forceChange = body["force_change"] !== false;
   const role = await assignableRole(body["role"]);
   if (!role) return fail("Choose a role for this staff member");
 
+  const since = new Date(Date.now() - 3_600_000).toISOString();
+  const { count } = await admin.from("activity_logs").select("id", { count: "exact", head: true })
+    .eq("actor_id", actor["id"]).eq("action", "staff_added").gte("created_date", since);
+  if (Number(count || 0) >= STAFF_ADDS_PER_HOUR) return fail("Too many staff added in the last hour. Try again later.", 429);
+
+  const profileFields = { full_name: fullName, must_change_password: forceChange, paused: false };
   const { data: existing } = await admin.from("profiles").select("*").eq("email", email).maybeSingle();
+
   if (existing) {
-    const { data: auth } = await admin.auth.admin.getUserById(existing["id"]);
-    const confirmed = !!auth?.user?.email_confirmed_at;
     if (existing["account_type"] === "staff") {
-      if (confirmed) return fail("This person is already on the staff list");
-    } else {
-      // Whoever started an unconfirmed sign-up chose its password, and may not own the email.
-      if (!confirmed) return fail("This email has an unfinished customer sign-up. Delete it in Participants, then invite again.", 409);
-      if (await hasPlayed(existing["id"])) {
-        return fail("This customer has bids or wallet history, so they can't become staff. Invite them with a work email instead.", 409);
-      }
-      await grantStaffAccess(existing["id"], role);
-      await logAdminAction(actor, "staff_added", "user", existing["id"], `${email}: ${role["slug"]}`);
-      await emailUser(email, "You now have BidKita staff access",
-        `You were added to the BidKita team as ${role["name"]}. Sign in with your existing password here: /admin`);
-      return ok({ ok: true, converted: true });
+      return fail("This email is already on the staff list. Use Set password on their row instead.", 409);
     }
+    const { data: auth } = await admin.auth.admin.getUserById(existing["id"]);
+    // Whoever started an unconfirmed sign-up chose its password, and may not own the email.
+    if (!auth?.user?.email_confirmed_at) {
+      return fail("This email has an unfinished customer sign-up. Delete it in Participants, then add them again.", 409);
+    }
+    if (await hasPlayed(existing["id"])) {
+      return fail("This customer has bids or wallet history, so they can't become staff. Use a work email instead.", 409);
+    }
+    const { error } = await admin.auth.admin.updateUserById(existing["id"], { password: password as string });
+    if (error) return fail(error.message, 422);
+    await grantStaffAccess(existing["id"], role, profileFields);
+    await logAdminAction(actor, "staff_added", "user", existing["id"], `${email}: ${role["slug"]} (was a customer)`);
+    await notify({
+      user_id: existing["id"],
+      title: "You're now BidKita staff",
+      body: `You were added to the team as ${role["name"]}. Sign in at /admin.`,
+      type: "info",
+    });
+    return ok({ ok: true, converted: true });
   }
 
-  // A new invitation, or a fresh link for one that was never accepted.
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${(Deno.env.get("SITE_URL") || "").replace(/\/+$/, "")}/reset-password`,
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    password: password as string,
+    email_confirm: true, // added by a super admin: no verification email
+    user_metadata: { full_name: fullName },
   });
-  if (error) return fail(error.message);
-  const invitedId = data?.user?.id;
-  if (!invitedId) return fail("The invitation could not be created", 500);
-  await grantStaffAccess(invitedId, role, existing ? { paused: false } : {});
-  await logAdminAction(actor, "staff_invited", "user", invitedId, `${email}: ${role["slug"]}`);
-  return ok({ ok: true, resent: !!existing });
+  const userId = created?.user?.id;
+  if (error || !userId) {
+    const taken = /already|registered|exists/i.test(error?.message || "");
+    return fail(taken ? "An account with this email already exists." : error?.message || "The account could not be created", taken ? 409 : 500);
+  }
+  try {
+    // The sign-up trigger makes the profile; make sure it's there, then make it staff.
+    await mustWrite(admin.from("profiles").upsert({ id: userId, email }, { onConflict: "id", ignoreDuplicates: true }));
+    await grantStaffAccess(userId, role, profileFields);
+  } catch (e) {
+    // Never leave a half-made account behind.
+    await admin.auth.admin.deleteUser(userId).catch(() => null);
+    await admin.from("profiles").delete().eq("id", userId);
+    return fail(e instanceof Error ? e.message : "The account could not be created", 500);
+  }
+  await logAdminAction(actor, "staff_added", "user", userId, `${email}: ${role["slug"]}${forceChange ? "" : " (no password change asked)"}`);
+  return ok({ ok: true, user_id: userId });
+}
+
+/** Does this password sign in to this email? Uses a throwaway session, then ends it. */
+async function passwordWorks(email: string, password: string): Promise<boolean> {
+  const url = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
+  const key = Deno.env.get("SUPABASE_ANON_KEY") || "";
+  if (!url || !key) throw new Error("password_check_unavailable");
+  const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: key, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) return false;
+  const session = await res.json().catch(() => null);
+  if (session?.access_token) await admin.auth.admin.signOut(session.access_token, "local").catch(() => null);
+  return true;
+}
+
+/**
+ * A staff member replaces their own password. Required after a super admin
+ * added them or set their password; it then gives their staff rights back.
+ */
+async function changeOwnPassword(user: Row, body: Payload) {
+  if (user["role"] !== "admin") return fail("Forbidden", 403);
+  if (user["paused"]) return fail("account_suspended", 403);
+  const email = String(user["email"] || "");
+  const current = typeof body["current_password"] === "string" ? body["current_password"] : "";
+  const next = body["new_password"];
+  if (!current) return fail("invalid_current_password", 400);
+  const bad = checkNewPassword(next, email);
+  if (bad) return fail(bad, 422);
+  if (next === current) return fail("password_unchanged", 422);
+  let works = false;
+  try {
+    works = await passwordWorks(email, current);
+  } catch {
+    return fail("The password check isn't available right now. Try again later.", 503);
+  }
+  if (!works) return fail("invalid_current_password", 400);
+
+  const { error } = await admin.auth.admin.updateUserById(String(user["id"]), { password: next as string });
+  if (error) return fail(error.message, 422);
+  await mustWrite(admin.from("profiles").update({ must_change_password: false }).eq("id", user["id"]));
+  await logAdminAction(user, "staff_password_changed", "user", String(user["id"]), email);
+  return ok({ ok: true });
 }
 
 /** Any bid, wallet entry or auction seat. A failed check counts as "yes". */
@@ -3065,7 +3166,7 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   setTopupRate,
   resolveRefund,
   updateFulfilment,
-  inviteUser,
+  addStaff,
   setStaffRole,
   removeStaffAccess,
   sendEmail,
@@ -3106,7 +3207,7 @@ const ACTION_CAPABILITY: Record<string, string> = {
   resolveVerification: "users.verify",
   pauseUser: "users.suspend",
   deleteUser: "users.delete",
-  inviteUser: "users.invite",
+  addStaff: "users.invite",
   setStaffRole: "roles.manage",
   removeStaffAccess: "roles.manage",
   grantBidCredits: "credits.grant",
@@ -3243,9 +3344,13 @@ export async function runBackendFunction(
 
   if (name === "myAdminCapabilities") return myAdminCapabilities(user);
 
+  // The one thing a staff member can do while a password change is due.
+  if (name === "changeOwnPassword") return changeOwnPassword(user, payload);
+
   if (name === "listUsers" || ADMIN_HANDLERS[name] || name === "finalizeAuctions") {
     if (user["role"] !== "admin") return fail("Forbidden", 403);
     if (user["paused"]) return fail("account_suspended", 403);
+    if (user["must_change_password"] && !user["is_super"]) return fail("password_change_required", 403);
 
     // The role hierarchy in the database decides which admin actions this
     // staff member may perform. Super admins hold every capability.

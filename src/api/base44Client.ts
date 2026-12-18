@@ -758,13 +758,6 @@ export const base44 = {
   functions,
   rpc,
   checkRealtime,
-  users: {
-    async inviteUser(email: string, role?: string) {
-      const res = await functions.invoke("inviteUser", { email, role });
-      if (res.data?.["error"]) throw new Error(res.data["error"]);
-      return res.data;
-    },
-  },
   integrations: {
     Core: {
       async SendEmail(args: { to: string; subject: string; body: string }) {

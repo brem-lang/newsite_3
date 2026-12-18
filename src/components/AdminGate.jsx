@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Admin from "@/pages/Admin";
 import AdminLogin from "@/pages/AdminLogin";
 import StaffSessionGuard from "@/components/admin/StaffSessionGuard";
+import ForcePasswordChange from "@/components/admin/ForcePasswordChange";
 import { adminKeys } from "@/lib/queries/keys";
 import { clearAdminCache, useAdminCapabilities } from "@/lib/queries/admin";
 import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
@@ -23,6 +24,18 @@ export default function AdminGate() {
   // Login form or dashboard: unknown yet, so no layout-shaped skeleton.
   if (isPending) return <AppShellSkeleton />;
   if (!caps) return <AdminLogin onVerified={(next) => qc.setQueryData(adminKeys.capabilities(), next)} />;
+  // A password someone else set must be replaced before anything else.
+  if (caps.must_change_password) {
+    return (
+      <>
+        <StaffSessionGuard onSignedOut={signedOut} />
+        <ForcePasswordChange
+          onDone={() => qc.invalidateQueries({ queryKey: adminKeys.capabilities() })}
+          onSignOut={signedOut}
+        />
+      </>
+    );
+  }
   return (
     <>
       <StaffSessionGuard onSignedOut={signedOut} />
