@@ -24,6 +24,7 @@ import {
 import LabelPlaceholder from "@/components/admin/LabelPlaceholder";
 import AdminPagination from "@/components/admin/AdminPagination";
 import AdminTopupApprovals, { prefetchTopups } from "@/components/admin/AdminTopupApprovals";
+import TransactionDetailsDialog, { TxStatus } from "@/components/admin/TransactionDetailsDialog";
 import { useI18n } from "@/lib/i18n";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -97,6 +98,7 @@ export default function AdminPayments() {
   const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ userId: "", amount: "", reason: "", dir: "credit" });
+  const [detailsId, setDetailsId] = useState(null);
 
   /**
    * Summary/chart data uses a light projection (three columns) while the table
@@ -333,6 +335,7 @@ export default function AdminPayments() {
                   <th className="text-start font-medium px-4 py-3">{t.admin.payments.colUser}</th>
                   <th className="text-start font-medium px-4 py-3">{t.admin.payments.colType}</th>
                   <th className="text-end font-medium px-4 py-3">{t.admin.payments.colAmount}</th>
+                  <th className="text-start font-medium px-4 py-3">{t.admin.payments.colStatus}</th>
                   <th className="text-start font-medium px-4 py-3">{t.admin.payments.colNote}</th>
                   <th className="text-start font-medium px-4 py-3">{t.admin.payments.colDate}</th>
                 </tr>
@@ -343,12 +346,17 @@ export default function AdminPayments() {
                   return (
                     <tr key={x.id} className="hover:bg-secondary/30">
                       <td className="px-4 py-3 font-medium">
-                        {u ? (
-                          u.full_name || u.email
-                        ) : isLabelLoading(userMap, x.user_id) ? (
+                        {isLabelLoading(userMap, x.user_id) ? (
                           <LabelPlaceholder />
                         ) : (
-                          `…${x.user_id?.slice(-4)}`
+                          <button
+                            type="button"
+                            onClick={() => setDetailsId(x.id)}
+                            className="text-start font-medium text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+                            aria-label={t.admin.payments.openDetails.replace("{name}", u?.full_name || u?.email || "")}
+                          >
+                            {u ? u.full_name || u.email : `…${x.user_id?.slice(-4)}`}
+                          </button>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -359,6 +367,9 @@ export default function AdminPayments() {
                       >
                         {(x.amount || 0) >= 0 ? "+" : ""}
                         {formatMoney(Math.abs(x.amount || 0))}
+                      </td>
+                      <td className="px-4 py-3">
+                        <TxStatus txn={x} />
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
                         {x.description || x.notes || "—"}
@@ -387,6 +398,13 @@ export default function AdminPayments() {
           />
         )}
       </div>
+
+      <TransactionDetailsDialog
+        txn={detailsId ? rows.find((r) => r.id === detailsId) || null : null}
+        typeLabel={typeLabel}
+        onOpenChange={(o) => !o && setDetailsId(null)}
+        onUpdate={load}
+      />
 
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent>

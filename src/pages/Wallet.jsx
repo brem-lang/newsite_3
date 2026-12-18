@@ -11,8 +11,9 @@ import { formatDateTime } from "@/lib/format";
 import { useWallet } from "@/lib/useWallet";
 import { useCurrency, formatMoney } from "@/lib/currency";
 import {
-  formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, methodsFor, topupProblem, topupErrorText, newRequestId,
+  formatIn, currencySymbol, quickAmounts as quickFor, useTopupRates, methodsFor, topupProblem, topupErrorText, newRequestId, needsProof,
 } from "@/lib/topup";
+import ProofUpload, { useProofUpload } from "@/components/wallet/ProofUpload";
 import TopupQuote from "@/components/wallet/TopupQuote";
 import CurrencyPicker from "@/components/wallet/CurrencyPicker";
 import { Button } from "@/components/ui/button";
@@ -142,11 +143,15 @@ export default function Wallet() {
   const selectedMethod = methods.find((m) => m.id === selected);
   const isLive = selectedMethod?.type === "live_gateway";
   const needsRef = selectedMethod?.type === "manual" || selectedMethod?.type === "transfer" || selectedMethod?.type === "cod";
+  const proof = useProofUpload("topupProofUploadUrl");
+  const proofNeeded = needsProof(selectedMethod);
+  const proofMissing = proofNeeded && !proof.ready;
 
   const handleTopUp = async () => {
     if (!user) return;
     if (problem) { toast.error(problem); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
+    if (proofMissing) { toast.error(t.proof.required); return; }
     setSubmitting(true);
     try {
       const res = await base44.functions.invoke("topup", {
@@ -157,10 +162,15 @@ export default function Wallet() {
         request_id: requestId,
         payment_method_id: selected,
         reference,
+        proof_path: proofNeeded ? proof.path : undefined,
         app_url: window.location.origin
       });
       const data = res.data || {};
-      if (data.error) { toast.error(topupErrorText(data.error, t)); return; }
+      if (data.error) {
+        toast.error(topupErrorText(data.error, t));
+        if (data.error === "proof_already_used" || data.error === "proof_missing" || data.error === "proof_invalid") proof.clear();
+        return;
+      }
       if (data.status === "redirect" && data.url) {
         window.location.href = data.url;
         return;
@@ -168,6 +178,7 @@ export default function Wallet() {
       if (data.status === "pending") {
         toast.success(t.wallet.pendingMsg);
         setReference("");
+        proof.clear();
         setRequestId(newRequestId());
       } else if (data.status === "confirmed") {
         toast.success(t.wallet.confirmedMsg);
@@ -207,6 +218,8 @@ export default function Wallet() {
           topupProblem={problem}
           reference={reference}
           setReference={setReference}
+          proof={proofNeeded ? proof : null}
+          proofMissing={proofMissing}
           onTopUp={handleTopUp}
           submitting={submitting}
           onReceipt={setReceiptTxn}
@@ -316,7 +329,7 @@ export default function Wallet() {
                 <span className="absolute top-1/2 -translate-y-1/2 start-3 text-sm font-bold text-muted-foreground">{currencySymbol(rate?.currency)}</span>
                 <Input type="number" min={rate?.min || 1} max={rate?.max || undefined} step="0.01" aria-label={t.topup.amountLabel.replace("{currency}", rate?.currency || "")} value={amount} onChange={(e) => setAmount(e.target.value)} className="h-11 ps-8" />
               </div>
-              <Button onClick={handleTopUp} disabled={submitting || !rate || !!problem} className="px-6">
+              <Button onClick={handleTopUp} disabled={submitting || !rate || !!problem || proof.busy || proofMissing} className="px-6">
                 {submitting ? (isLive ? t.wallet.redirecting : t.wallet.topping) : t.wallet.confirm}
               </Button>
             </div>
@@ -330,6 +343,7 @@ export default function Wallet() {
                 <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t.wallet.referenceHint} className="h-11" />
               </div>
             )}
+            {proofNeeded ? <ProofUpload proof={proof} id="wallet-proof" hint={t.proof.payThenUpload} /> : null}
           </>
         )}
       </div>

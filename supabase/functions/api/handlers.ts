@@ -1278,6 +1278,149 @@ async function buyBidCredits(user: Row, body: Payload) {
 }
 
 
+/* ---------- Proof-of-payment images (TOPUP-PROOF-PLAN.md) ----------
+ * Private bucket, no storage policies: only this service-role code touches it.
+ * Members upload {user_id}/{uuid}.{ext} through a signed upload URL issued here;
+ * staff upload staff/{transaction_id}/{uuid}.{ext} the same way when approving.
+ * Nothing is trusted from the client: the file is re-read here, its magic bytes
+ * checked and its SHA-256 stored before it is attached to a request. */
+const PROOF_BUCKET = "topup-proofs";
+const PROOF_MAX_BYTES = 2 * 1024 * 1024;
+const PROOF_EXT: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+const PROOF_VIEW_SECONDS = 300;
+const PROOF_UPLOADS_PER_HOUR = 10;
+const MAX_PENDING_TOPUPS = 3;
+const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+const memberProofRe = (userId: string) => new RegExp(`^${userId}/${UUID_RE}\\.(webp|jpg|png)$`);
+const staffProofRe = (txnId: string) => new RegExp(`^staff/${txnId}/${UUID_RE}\\.(webp|jpg|png)$`);
+
+/** JPEG, PNG or WebP by content, whatever the name or declared type says. */
+function isProofImage(b: Uint8Array) {
+  const jpeg = b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b.length > 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v);
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  const webp = b.length > 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+  return jpeg || png || webp;
+}
+
+/** A signed upload URL for a path this server picks; the caller can't choose where it lands. */
+async function proofUploadUrl(folder: string, contentType: unknown) {
+  const ext = PROOF_EXT[String(contentType || "")];
+  if (!ext) return fail("proof_invalid");
+  // Rate limit: uploads in this folder during the last hour.
+  const { data: recent } = await admin.storage.from(PROOF_BUCKET).list(folder, {
+    limit: PROOF_UPLOADS_PER_HOUR,
+    sortBy: { column: "created_at", order: "desc" },
+  });
+  const hourAgo = Date.now() - 3600_000;
+  const lastHour = (recent || []).filter((o: Row) => new Date(o.created_at).getTime() > hourAgo).length;
+  if (lastHour >= PROOF_UPLOADS_PER_HOUR) return fail("proof_rate_limited", 429);
+
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+  const { data, error } = await admin.storage.from(PROOF_BUCKET).createSignedUploadUrl(path);
+  if (error || !data?.token) return fail("proof_upload_unavailable", 500);
+  return ok({ path, token: data.token });
+}
+
+/** Re-read an uploaded proof: exists, ≤ 2 MB, really an image. Returns its SHA-256. */
+async function verifyProof(path: string): Promise<{ sha256: string } | { error: string }> {
+  const { data, error } = await admin.storage.from(PROOF_BUCKET).download(path);
+  if (error || !data) return { error: "proof_missing" };
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  if (!bytes.length) return { error: "proof_missing" };
+  if (bytes.length > PROOF_MAX_BYTES) return { error: "proof_too_large" };
+  if (!isProofImage(bytes)) {
+    await admin.storage.from(PROOF_BUCKET).remove([path]);
+    return { error: "proof_invalid" };
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return { sha256: Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("") };
+}
+
+/** Member: where to upload a payment screenshot before submitting a manual top-up. */
+async function topupProofUploadUrl(user: Row, body: Payload) {
+  if (isStaff(user)) return fail("staff_cannot_participate", 403);
+  if (user["paused"]) return fail("account_suspended", 403);
+  if (isDenied(user, "topup_wallet")) return fail("permission_denied", 403);
+  return proofUploadUrl(String(user["id"]), body["content_type"]);
+}
+
+/** Staff: where to upload the screenshot of the payment received, before approving. */
+async function topupReceiptUploadUrl(_actor: Row, body: Payload) {
+  const txnId = String(body["transaction_id"] || "");
+  if (!new RegExp(`^${UUID_RE}$`).test(txnId)) return fail("Missing transaction_id");
+  const txn = await getRow("wallet_transactions", txnId);
+  if (!txn || txn["type"] !== "topup") return fail("not_found", 404);
+  if (txn["status"] !== "pending") return fail("Transaction not pending", 409);
+  return proofUploadUrl(`staff/${txnId}`, body["content_type"]);
+}
+
+/**
+ * Staff: short-lived links to a top-up's images, plus warnings when the same
+ * screenshot or reference was used on another top-up. Each view is logged.
+ */
+async function topupProofUrl(actor: Row, body: Payload) {
+  const txnId = String(body["transaction_id"] || "");
+  if (!txnId) return fail("Missing transaction_id");
+  const txn = await getRow("wallet_transactions", txnId);
+  if (!txn || txn["type"] !== "topup") return fail("not_found", 404);
+
+  const purged = !!txn["proofs_purged_at"];
+  const sign = async (path: string | null) => {
+    if (!path || purged) return null;
+    const { data } = await admin.storage.from(PROOF_BUCKET).createSignedUrl(path, PROOF_VIEW_SECONDS);
+    return data?.signedUrl || null;
+  };
+  const [proofUrl, receivedUrl] = await Promise.all([sign(txn["proof_path"]), sign(txn["received_proof_path"])]);
+
+  const cols = "id, user_id, reference_code, status, created_date";
+  const [sameImage, sameRef] = await Promise.all([
+    txn["proof_sha256"]
+      ? admin.from("wallet_transactions").select(cols).eq("proof_sha256", txn["proof_sha256"]).neq("id", txnId).limit(5)
+      : Promise.resolve({ data: [] }),
+    String(txn["reference"] || "").trim()
+      ? admin.from("wallet_transactions").select(cols).eq("type", "topup").ilike("reference", String(txn["reference"]).trim())
+          .neq("id", txnId).limit(5)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  if (proofUrl || receivedUrl) {
+    await logAdminAction(actor, "topup_proof_viewed", "wallet_transaction", txnId, "");
+  }
+  return ok({
+    proof_url: proofUrl,
+    received_url: receivedUrl,
+    expires_in: PROOF_VIEW_SECONDS,
+    purged,
+    duplicate_image: sameImage.data || [],
+    duplicate_reference: sameRef.data || [],
+  });
+}
+
+let lastProofCleanup = 0;
+
+/** Hourly (from the auction tick): drop never-attached uploads and proofs past 180 days. */
+async function cleanupTopupProofs() {
+  const { data, error } = await admin.rpc("topup_proof_cleanup_candidates", { _limit: 200 });
+  if (error || !data?.length) return;
+  const paths = new Set<string>();
+  const txnIds: string[] = [];
+  for (const r of data as Row[]) {
+    if (r.path) paths.add(r.path);
+    if (r.received_path) paths.add(r.received_path);
+    if (r.transaction_id) txnIds.push(r.transaction_id);
+  }
+  if (paths.size) {
+    const { error: rmErr } = await admin.storage.from(PROOF_BUCKET).remove([...paths]);
+    if (rmErr) return;
+  }
+  // Paths and hashes stay on the row for the audit trail; only the files go.
+  if (txnIds.length) {
+    await admin.from("wallet_transactions").update({ proofs_purged_at: new Date().toISOString() }).in("id", txnIds);
+  }
+}
+
 async function topup(user: Row, body: Payload) {
   if (isStaff(user)) return fail("staff_cannot_participate", 403);
   if (user["paused"]) return fail("account_suspended", 403);
@@ -1414,6 +1557,26 @@ async function topup(user: Row, body: Payload) {
   const providerTxnId = /^[A-Za-z0-9-]{8,64}$/.test(requestId) ? `topup:${user["id"]}:${requestId}` : null;
   const cols = "id, amount, paid_amount, paid_currency, fx_rate, fee_amount, reference_code, status";
 
+  // A retry of a request that already went through: same answer, no new checks.
+  if (providerTxnId) {
+    const { data: prior } = await admin.from("wallet_transactions").select(cols)
+      .eq("provider_txn_id", providerTxnId).maybeSingle();
+    if (prior) return ok({ ...prior, status: "pending", already: true });
+  }
+
+  // Proof of payment is required for every manual top-up.
+  const proofPath = String(body["proof_path"] || "");
+  if (!proofPath) return fail("proof_required");
+  if (!memberProofRe(String(user["id"])).test(proofPath)) return fail("proof_invalid");
+
+  const { count: pendingCount } = await admin.from("wallet_transactions")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user["id"]).eq("type", "topup").eq("status", "pending");
+  if ((pendingCount || 0) >= MAX_PENDING_TOPUPS) return fail(`too_many_pending:${MAX_PENDING_TOPUPS}`);
+
+  const proof = await verifyProof(proofPath);
+  if ("error" in proof) return fail(proof.error);
+
   const { data: created, error: insErr } = await admin
     .from("wallet_transactions")
     .insert({
@@ -1428,20 +1591,28 @@ async function topup(user: Row, body: Payload) {
       description: method["name"],
       status: "pending",
       payment_method_id: methodId,
-      reference: String(body["reference"] || "").slice(0, 120),
+      reference: String(body["reference"] || "").trim().slice(0, 120),
       provider: method["provider"] || method["type"],
       provider_txn_id: providerTxnId,
+      proof_path: proofPath,
+      proof_sha256: proof.sha256,
+      proof_uploaded_at: new Date().toISOString(),
     })
     .select(cols)
     .single();
   if (insErr) {
-    if (String(insErr.code) === "23505" && providerTxnId) {
-      const { data: prior } = await admin
-        .from("wallet_transactions")
-        .select(cols)
-        .eq("provider_txn_id", providerTxnId)
-        .maybeSingle();
-      return ok({ ...(prior || {}), status: "pending", already: true });
+    if (String(insErr.code) === "23505") {
+      // A concurrent double submit of the same request…
+      if (providerTxnId) {
+        const { data: prior } = await admin
+          .from("wallet_transactions")
+          .select(cols)
+          .eq("provider_txn_id", providerTxnId)
+          .maybeSingle();
+        if (prior) return ok({ ...prior, status: "pending", already: true });
+      }
+      // …otherwise this upload is already attached to another request.
+      return fail("proof_already_used");
     }
     return fail(insErr.message || "topup_failed", 500);
   }
@@ -1934,12 +2105,32 @@ async function approveTopup(actor: Row, body: Payload) {
 
   const approved = decision === "approve";
   const reason = String(body["reason"] || "").trim().slice(0, 300);
+
+  // Approving needs both images: the member's payment screenshot and staff's
+  // screenshot of the payment as received. Rejecting needs neither.
+  const receipt: Row = {};
+  if (approved) {
+    if (!txn["proof_path"]) return fail("proof_missing_member", 409);
+    const receivedPath = String(body["received_proof_path"] || "");
+    if (!receivedPath) return fail("received_proof_required");
+    if (!staffProofRe(String(txnId)).test(receivedPath)) return fail("proof_invalid");
+    const checked = await verifyProof(receivedPath);
+    if ("error" in checked) return fail(checked.error);
+    Object.assign(receipt, {
+      received_proof_path: receivedPath,
+      received_proof_sha256: checked.sha256,
+      received_proof_by: actor["id"],
+      received_proof_at: new Date().toISOString(),
+    });
+  }
+
   // Conditional on "pending": two admins clicking at once cannot credit twice.
   const { data: updated, error: updErr } = await admin
     .from("wallet_transactions")
     .update({
       status: approved ? "confirmed" : "failed",
       notes: `${approved ? "Approved" : "Rejected"} by ${actor["email"] || actor["id"]}${reason ? `: ${reason}` : ""}`,
+      ...receipt,
     })
     .eq("id", txnId)
     .eq("status", "pending")
@@ -1951,6 +2142,7 @@ async function approveTopup(actor: Row, body: Payload) {
     JSON.stringify({
       user_id: txn["user_id"], amount_usd: txn["amount"], paid_php: txn["paid_amount"], rate: txn["fx_rate"],
       fee_php: txn["fee_amount"], reference_code: txn["reference_code"], reason: reason || null,
+      proof_sha256: txn["proof_sha256"] || null, received_proof_sha256: receipt["received_proof_sha256"] || null,
     }));
 
   const summary = topupSummary(txn);
@@ -2256,6 +2448,17 @@ export async function finalizeAuctions() {
     holds = data ?? null;
   } catch {
     holds = null;
+  }
+
+  // Proof-image housekeeping, once an hour (minute 7) per instance.
+  const now = Date.now();
+  if (new Date(now).getUTCMinutes() === 7 && now - lastProofCleanup > 30 * 60_000) {
+    lastProofCleanup = now;
+    try {
+      await cleanupTopupProofs();
+    } catch {
+      /* housekeeping must never break the tick */
+    }
   }
 
   return { finalized: ids.length, ids, holds, at: new Date().toISOString() };
@@ -2749,6 +2952,7 @@ const MEMBER_HANDLERS: Record<string, (user: Row, body: Payload) => Promise<Resu
   syncAuctions,
 
   topup,
+  topupProofUploadUrl,
   requestRefund,
   claimFulfilment,
   winnerPayment,
@@ -2838,6 +3042,8 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   deleteUser,
   resolveVerification,
   approveTopup,
+  topupReceiptUploadUrl,
+  topupProofUrl,
   setTopupRate,
   resolveRefund,
   updateFulfilment,
@@ -2887,6 +3093,8 @@ const ACTION_CAPABILITY: Record<string, string> = {
   removeStaffAccess: "roles.manage",
   grantBidCredits: "credits.grant",
   approveTopup: "payments.approve",
+  topupReceiptUploadUrl: "payments.approve",
+  topupProofUrl: "payments.approve",
   setTopupRate: "fx.manage",
   resolveRefund: "refunds.resolve",
   listWinnerPayments: "finance.view",

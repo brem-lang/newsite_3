@@ -12,8 +12,9 @@ import { useWallet } from "@/lib/useWallet";
 import { useCurrency, formatMoney } from "@/lib/currency";
 import {
   formatIn, formatRate, currencySymbol, quoteTopup, quickAmounts, useTopupRates, methodsFor,
-  topupProblem, topupErrorText, newRequestId,
+  topupProblem, topupErrorText, newRequestId, needsProof,
 } from "@/lib/topup";
+import ProofUpload, { useProofUpload } from "@/components/wallet/ProofUpload";
 import TopupQuote from "@/components/wallet/TopupQuote";
 import CurrencyPicker from "@/components/wallet/CurrencyPicker";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,10 @@ export default function Deposit() {
   const needsRef =
     selectedMethod && ["manual", "transfer", "cod"].includes(selectedMethod.type);
   const isLive = selectedMethod?.type === "live_gateway";
+  // Manual methods need a screenshot of the payment; it uploads as soon as it's picked.
+  const proof = useProofUpload("topupProofUploadUrl");
+  const proofNeeded = needsProof(selectedMethod);
+  const proofMissing = proofNeeded && !proof.ready;
   const numericAmount = Number(amount) || 0;
   const quote = quoteTopup(numericAmount, rate?.rate, rate?.fee);
   const problem = rates.loading ? null : topupProblem(numericAmount, rate, t);
@@ -86,6 +91,7 @@ export default function Deposit() {
     if (!user) { navigate({ to: "/login" }); return; }
     if (problem) { toast.error(problem); setStep(1); return; }
     if (!selectedMethod) { toast.error(t.wallet.chooseMethod); return; }
+    if (proofMissing) { toast.error(t.proof.required); return; }
     setSubmitting(true);
     try {
       const res = await base44.functions.invoke("topup", {
@@ -96,6 +102,7 @@ export default function Deposit() {
         request_id: requestId,
         payment_method_id: selected,
         reference,
+        proof_path: proofNeeded ? proof.path : undefined,
         app_url: window.location.origin,
       });
       const data = res.data || {};
@@ -103,6 +110,8 @@ export default function Deposit() {
         toast.error(topupErrorText(data.error, t));
         // The rate moved under the member: back to the preview with the new figures.
         if (data.error === "topup_rate_changed") setStep(1);
+        // The upload can't be reused: ask for it again.
+        if (data.error === "proof_already_used" || data.error === "proof_missing" || data.error === "proof_invalid") proof.clear();
         return;
       }
       if (data.status === "redirect" && data.url) { window.location.href = data.url; return; }
@@ -163,7 +172,7 @@ export default function Deposit() {
             <Button
               variant="outline"
               className="h-12 rounded-2xl"
-              onClick={() => { setResult(null); setStep(1); setReference(""); setRequestId(newRequestId()); }}
+              onClick={() => { setResult(null); setStep(1); setReference(""); proof.clear(); setRequestId(newRequestId()); }}
             >
               {t.deposit.another}
             </Button>
@@ -367,6 +376,12 @@ export default function Deposit() {
                 {selectedMethod.instructions}
               </div>
             ) : null}
+            {proofNeeded ? (
+              <>
+                <p className="mt-4 text-[12px] text-muted-foreground">{t.proof.payThenUpload}</p>
+                <ProofUpload proof={proof} className="mt-2" id="deposit-proof" />
+              </>
+            ) : null}
           </div>
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
@@ -375,7 +390,7 @@ export default function Deposit() {
 
           <Button
             className="h-13 w-full rounded-2xl py-4 text-base font-bold"
-            disabled={submitting || !!problem}
+            disabled={submitting || !!problem || proof.busy || proofMissing}
             onClick={submit}
           >
             {submitting ? (

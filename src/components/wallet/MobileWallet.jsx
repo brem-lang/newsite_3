@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import PullToRefresh from "@/components/PullToRefresh";
 import { MaintenanceBanner } from "@/components/MaintenanceNotice";
 import BidSpendSummary from "@/components/wallet/BidSpendSummary";
+import ProofUpload from "@/components/wallet/ProofUpload";
 
 const noScroll = "[&::-webkit-scrollbar]:hidden [scrollbar-width:none]";
 
@@ -32,7 +33,7 @@ const TYPE_META = (t) => ({
 
 export default function MobileWallet({
   user, balance, transactions, loading, methods, methodsLoading = false, selected, setSelected,
-  amount, setAmount, quickAmounts, topupRate, topupProblem, currencies, currency, onCurrency, reference, setReference, onTopUp, submitting,
+  amount, setAmount, quickAmounts, topupRate, topupProblem, currencies, currency, onCurrency, reference, setReference, proof = null, proofMissing = false, onTopUp, submitting,
   onReceipt, onRefund, requestedIds, canRequestRefund, onRefresh
 }) {
   const { t, dir } = useI18n();
@@ -228,9 +229,11 @@ export default function MobileWallet({
                     </div>
                   )}
 
+                  {proof ? <ProofUpload proof={proof} compact id="mobile-wallet-proof" hint={t.proof.payThenUpload} /> : null}
+
                   <Button
                     onClick={onTopUp}
-                    disabled={submitting || !topupRate || !!topupProblem}
+                    disabled={submitting || !topupRate || !!topupProblem || !!proof?.busy || proofMissing}
                     className="w-full h-11 text-[13px] font-bold gap-1.5"
                   >
                     {submitting ? t.wallet.topping : (

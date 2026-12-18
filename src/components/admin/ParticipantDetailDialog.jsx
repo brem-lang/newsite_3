@@ -41,7 +41,11 @@ function download(name, text) {
   URL.revokeObjectURL(url);
 }
 
-export default function ParticipantDetailDialog({ participant, open, onOpenChange, onUpdate }) {
+/**
+ * `leadTab` (optional): { value, label, icon, content } shown as the first, opening tab,
+ * e.g. the transaction that was clicked in Admin → Payments.
+ */
+export default function ParticipantDetailDialog({ participant, open, onOpenChange, onUpdate, leadTab = null }) {
   const { t, dir } = useI18n();
   const d = t.admin.participants.dialog;
   const me = useAdminMe();
@@ -157,7 +161,7 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="xl" dir={dir}>
-        <Tabs defaultValue="overview" className="contents">
+        <Tabs defaultValue={leadTab?.value || "overview"} className="contents">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             <div className="w-9 h-9 rounded-full bg-secondary grid place-items-center text-sm font-bold shrink-0">
@@ -181,8 +185,13 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
             </div>
           </DialogTitle>
           {/* Tab bar sits in the pinned header so it stays visible while a tab scrolls. */}
-          {!(loading && !payload) && (
+          {(leadTab || !(loading && !payload)) && (
             <TabsList className="flex-wrap h-auto">
+              {leadTab ? (
+                <TabsTrigger value={leadTab.value} className="gap-1.5">
+                  {leadTab.icon ? <leadTab.icon className="w-4 h-4" /> : null}{leadTab.label}
+                </TabsTrigger>
+              ) : null}
               <TabsTrigger value="overview" className="gap-1.5"><ShieldCheck className="w-4 h-4" />{d.tabOverview}</TabsTrigger>
               <TabsTrigger value="auctions" className="gap-1.5"><Gavel className="w-4 h-4" />{d.tabAuctions} ({rollups.length})</TabsTrigger>
               <TabsTrigger value="bids" className="gap-1.5"><Coins className="w-4 h-4" />{d.tabBids} ({payload?.bids?.length || 0})</TabsTrigger>
@@ -192,10 +201,19 @@ export default function ParticipantDetailDialog({ participant, open, onOpenChang
           )}
         </DialogHeader>
 
+        {/* The lead tab doesn't depend on the participant file, so it shows while that loads. */}
+        {leadTab ? <TabsContent value={leadTab.value} className="mt-4">{leadTab.content}</TabsContent> : null}
+
         {loading && !payload ? (
-          <div className="h-56 grid place-items-center">
-            <div className="w-8 h-8 border-4 border-muted border-t-foreground rounded-full animate-spin" />
-          </div>
+          // With a lead tab the spinner belongs to the file's own tabs only.
+          (leadTab ? ["overview", "auctions", "bids", "payments", "log"] : [null]).map((tab) => {
+            const spinner = (
+              <div key={tab || "loading"} className="h-56 grid place-items-center">
+                <div className="w-8 h-8 border-4 border-muted border-t-foreground rounded-full animate-spin" />
+              </div>
+            );
+            return tab ? <TabsContent key={tab} value={tab} className="mt-4">{spinner}</TabsContent> : spinner;
+          })
         ) : (
           <>
             {/* ---------------- Overview ---------------- */}

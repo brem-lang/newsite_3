@@ -671,6 +671,28 @@ const translations = {
       failed: "The top-up could not be submitted. Please try again.",
       historyLine: "{php} at {rate}"
     },
+    proof: {
+      label: "Proof of payment",
+      hint: "Screenshot or photo of your payment receipt",
+      choose: "Add screenshot",
+      replace: "Replace",
+      remove: "Remove image",
+      previewAlt: "Payment screenshot",
+      preparing: "Preparing image…",
+      uploading: "Uploading…",
+      ready: "Attached",
+      privacy: "Only our payments team sees this",
+      payThenUpload: "Pay using the details above, then attach a screenshot of your payment.",
+      required: "Attach a screenshot of your payment to continue.",
+      errNotImage: "Choose a photo or screenshot (JPG, PNG or WebP).",
+      errTooLarge: "This image is too large. Try a screenshot instead.",
+      errDecode: "This image can't be read. Try a JPG or PNG screenshot.",
+      errUpload: "Upload failed. Check your connection and try again.",
+      errRateLimited: "Too many uploads. Please wait a while and try again.",
+      errUsed: "This screenshot was already submitted. Please attach it again.",
+      errMissing: "The screenshot didn't finish uploading. Please attach it again.",
+      tooManyPending: "You already have {count} top-ups waiting for approval. Please wait until they're reviewed."
+    },
     site: {
       nav: { auctions: "Auctions", howItWorks: "How it works", about: "About", contact: "Contact" },
       hero: {
@@ -880,7 +902,15 @@ const translations = {
         legacy: "Submitted before the switch to USD: this amount was entered in pesos. Approving credits it as dollars. Reject it and ask the member to resubmit.",
         legacyShort: "pre-USD request",
         rejectTitle: "Reject this top-up", reason: "Reason (optional)", reasonHint: "e.g. No matching transfer found", reasonNote: "The member sees this reason in their notification.",
-        emptyTitle: "No top-ups waiting", emptyText: "New manual and bank-transfer top-ups appear here for approval."
+        emptyTitle: "No top-ups waiting", emptyText: "New manual and bank-transfer top-ups appear here for approval.",
+        memberProof: "Member's payment proof", receivedProof: "Payment received", receivedLabel: "Screenshot of the payment you received",
+        receivedHint: "From your bank or GCash account. Required to approve.", noProof: "No proof", noProofLong: "No payment proof attached",
+        purged: "Images were deleted 180 days after the request.", openFull: "Open full size", proofError: "Couldn't load the image.",
+        dupImage: "This screenshot was also attached to {count} other top-up(s): {codes}",
+        dupRef: "This reference was also used on {count} other top-up(s): {codes}",
+        receivedRequired: "Upload the screenshot of the payment you received first.",
+        memberProofMissing: "This request has no payment proof, so it can only be rejected.",
+        rejectProofReason: "Proof unreadable or doesn't match the payment"
       },
       payments: {
         title: "Payments",
@@ -972,9 +1002,21 @@ const translations = {
         colAmount: "Amount",
         colNote: "Note",
         colDate: "Date",
+        colStatus: "Status",
         typeTopup: "Top-up",
         typeSubscription: "Entry fee",
-        typeAdjustment: "Adjustment"
+        typeAdjustment: "Adjustment",
+        statusConfirmed: "Completed", statusPending: "Pending", statusFailed: "Failed", statusRejected: "Rejected",
+        statusCancelled: "Cancelled",
+        openDetails: "Open transaction details for {name}",
+        tx: {
+          title: "Transaction details", tab: "Transaction", member: "Member", email: "Email", phone: "Phone", type: "Type", status: "Status",
+          amount: "Amount", method: "Method", reference: "Member's reference", refCode: "Transaction ID", notes: "Notes",
+          created: "Created", updated: "Last updated", auction: "Auction", paid: "Paid ({currency})", fee: "Fee",
+          rate: "Rate (saved)", receivedBy: "Payment received checked by", receivedAt: "Approved",
+          pendingHint: "This top-up is waiting for approval. Approve or reject it in Pending approvals above.",
+          proofForbidden: "Your role can't view payment screenshots.", images: "Payment screenshots"
+        }
       },
       fulfilment: {
         title: "Fulfilment",

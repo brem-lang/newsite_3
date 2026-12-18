@@ -136,6 +136,8 @@ export const adminKeys = {
   paymentsPage: (params) => admin("payments", "page", params),
   paymentsUserPicker: () => admin("payments", "userPicker"),
   paymentsRateHistory: () => admin("payments", "rateHistory"),
+  // Short-lived signed image links: never prefetched, refetched before they expire.
+  topupProof: (txnId) => admin("topupProof", txnId),
   refundsAll: () => admin("refunds"),
   refundsPage: (scope, params) => admin("refunds", scope, "page", params),
   refundTxnsByIds: (...ids) => admin("refunds", "txns", ...ids),

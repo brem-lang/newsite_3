@@ -3,6 +3,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { configKeys } from "@/lib/queries/keys";
 import { useConfigRealtime } from "@/lib/queries/config";
+import { isProofError, proofErrorText } from "@/lib/proofImage";
 
 // Members pay in another currency (PHP via GCash/bank, …); the wallet is
 // credited in USD at the admin-set rate saved on each request.
@@ -134,6 +135,10 @@ export function useTopupRates() {
 }
 
 /** Payment methods members can top up with in this currency. */
+/** Every top-up except a USD card checkout is approved by staff and needs a payment screenshot. */
+export const needsProof = (m) =>
+  !!m && !(m.type === "live_gateway" && m.provider === "stripe" && !m.currency);
+
 export const methodsFor = (methods, currency) =>
   (methods || []).filter((m) => (m.currency || null) === currency);
 
@@ -190,6 +195,7 @@ export function topupErrorText(code, t) {
     case "method_required":
       return t.wallet.chooseMethod;
     default:
+      if (isProofError(code)) return proofErrorText(code, t);
       return code || tu.failed;
   }
 }
