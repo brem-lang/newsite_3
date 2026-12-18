@@ -38,6 +38,16 @@ export function parseWalletSearch(raw: Raw): WalletSearch {
   return { session_id: str(raw["session_id"]), method_id: str(raw["method_id"]) };
 }
 
+export type AdminSectionSearch = { txn?: string | undefined };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** /admin/payments?txn=<id>: the link in Telegram alerts, opens that top-up. */
+export function parseAdminSectionSearch(raw: Raw): AdminSectionSearch {
+  const txn = str(raw["txn"]);
+  return { txn: txn && UUID.test(txn) ? txn.toLowerCase() : undefined };
+}
+
 export type ReturnToSearch = { returnTo?: string | undefined };
 
 /** The destination is re-validated by safeReturnTo() before it is used. */

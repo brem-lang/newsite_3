@@ -134,6 +134,7 @@ export const adminKeys = {
   paymentsAll: () => admin("payments"),
   paymentsSummary: () => admin("payments", "summary"),
   paymentsPage: (params) => admin("payments", "page", params),
+  paymentsOne: (txnId) => admin("payments", "one", txnId),
   paymentsUserPicker: () => admin("payments", "userPicker"),
   paymentsRateHistory: () => admin("payments", "rateHistory"),
   // Short-lived signed image links: never prefetched, refetched before they expire.
@@ -174,6 +175,7 @@ export const adminKeys = {
   reportsCounts: () => admin("reports", "counts"),
   system: () => admin("system"),
   systemOverview: () => admin("system", "overview"),
+  telegram: () => admin("system", "telegram"),
   systemCheck: (...id) => admin("system", "check", ...id),
 
   // Site content / config

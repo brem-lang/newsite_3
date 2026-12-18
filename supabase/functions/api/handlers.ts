@@ -8,6 +8,7 @@ import { createTestAuction, reconcileAuctionPayments, testModeStatus, stopTestAu
 import { getParticipantFile } from "./participantfile.ts";
 import { sendMail, SITE_URL, type MailResult } from "./mailer.ts";
 import { allBlocks, MAX_BLOCKS, MAX_DESIGN_BYTES, renderEmail, type EmailDesign } from "./emailRender.ts";
+import { alertDecision, alertNewTopup, tgConfigured, tgStatus, tgTest } from "./telegram.ts";
 import { cancelCampaign, designAuctions, emailAudience, sendCampaign } from "./campaigns.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1377,16 +1378,11 @@ async function topupProofUrl(actor: Row, body: Payload) {
   };
   const [proofUrl, receivedUrl] = await Promise.all([sign(txn["proof_path"]), sign(txn["received_proof_path"])]);
 
-  const cols = "id, user_id, reference_code, status, created_date";
-  const [sameImage, sameRef] = await Promise.all([
-    txn["proof_sha256"]
-      ? admin.from("wallet_transactions").select(cols).eq("proof_sha256", txn["proof_sha256"]).neq("id", txnId).limit(5)
-      : Promise.resolve({ data: [] }),
-    String(txn["reference"] || "").trim()
-      ? admin.from("wallet_transactions").select(cols).eq("type", "topup").ilike("reference", String(txn["reference"]).trim())
-          .neq("id", txnId).limit(5)
-      : Promise.resolve({ data: [] }),
-  ]);
+  const { data: dups } = await admin.rpc("topup_duplicates", { _txn_id: txnId });
+  const sameOf = (kind: string) =>
+    (dups || []).filter((d: Row) => d["kind"] === kind).map((d: Row) => ({
+      id: d["id"], user_id: d["user_id"], reference_code: d["reference_code"], status: d["status"], created_date: d["created_date"],
+    }));
 
   if (proofUrl || receivedUrl) {
     await logAdminAction(actor, "topup_proof_viewed", "wallet_transaction", txnId, "");
@@ -1396,8 +1392,8 @@ async function topupProofUrl(actor: Row, body: Payload) {
     received_url: receivedUrl,
     expires_in: PROOF_VIEW_SECONDS,
     purged,
-    duplicate_image: sameImage.data || [],
-    duplicate_reference: sameRef.data || [],
+    duplicate_image: sameOf("image"),
+    duplicate_reference: sameOf("reference"),
   });
 }
 
@@ -1619,6 +1615,7 @@ async function topup(user: Row, body: Payload) {
     }
     return fail(insErr.message || "topup_failed", 500);
   }
+  await alertNewTopup(String(created?.["id"] || ""));
   return ok({ ...(created || {}), status: "pending" });
 }
 
@@ -2147,6 +2144,8 @@ async function approveTopup(actor: Row, body: Payload) {
       fee_php: txn["fee_amount"], reference_code: txn["reference_code"], reason: reason || null,
       proof_sha256: txn["proof_sha256"] || null, received_proof_sha256: receipt["received_proof_sha256"] || null,
     }));
+
+  await alertDecision(String(txnId), actor, approved, reason);
 
   const summary = topupSummary(txn);
   const title = approved ? "Top-up approved" : "Top-up rejected";
@@ -3035,6 +3034,20 @@ async function saveRoleAccess(actor: Row, body: Payload) {
   return listRoleAccess();
 }
 
+/** Admin → System: is the Telegram channel connected, and when did it last get an alert. */
+async function telegramStatus() {
+  return ok(await tgStatus());
+}
+
+/** Admin → System: post a test message to the channel. */
+async function telegramTest(actor: Row) {
+  if (!tgConfigured()) return fail("Telegram alerts aren't set up on the server yet");
+  const sent = await tgTest();
+  if (!sent.ok) return fail(sent.error || "Couldn't reach Telegram", 502);
+  await logAdminAction(actor, "telegram_test_sent", "system", "telegram");
+  return ok();
+}
+
 const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Result>> = {
   adminDashboard,
   updateUser,
@@ -3047,6 +3060,8 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   approveTopup,
   topupReceiptUploadUrl,
   topupProofUrl,
+  telegramStatus,
+  telegramTest,
   setTopupRate,
   resolveRefund,
   updateFulfilment,
@@ -3098,6 +3113,8 @@ const ACTION_CAPABILITY: Record<string, string> = {
   approveTopup: "payments.approve",
   topupReceiptUploadUrl: "payments.approve",
   topupProofUrl: "payments.approve",
+  telegramStatus: "system.manage",
+  telegramTest: "system.manage",
   setTopupRate: "fx.manage",
   resolveRefund: "refunds.resolve",
   listWinnerPayments: "finance.view",

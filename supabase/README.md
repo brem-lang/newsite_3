@@ -92,6 +92,21 @@ Add to the `functions` service `environment:`:
     SMTP_FROM: ${SMTP_ADMIN_EMAIL}
     SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
 
+### Telegram alerts for top-ups
+
+Top-up requests, approvals and rejections are posted to the payments team's private
+channel (`functions/api/telegram.ts`, `TELEGRAM-TOPUP-ALERTS-PLAN.md`). Add to the
+`functions` service `environment:` and put the values in `.env` (never in git):
+
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+
+The bot must be a channel admin with **Post messages** only. The channel ID starts with
+`-100`. Run `migrations/20261228000000_telegram_alerts.sql` before updating the function,
+then `docker compose up -d --no-deps functions`. Without these values alerts are skipped.
+Failed alerts wait in `telegram_outbox` and are retried every minute for up to 24 hours.
+Status, switches and a test button: Admin → System.
+
 ### Member verification
 
 Confirming the email address verifies a member, so they can join and bid at

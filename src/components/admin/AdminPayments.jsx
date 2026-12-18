@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { base44 } from "@/api/base44Client";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { adminKeys } from "@/lib/queries/keys";
 import {
   useAdminData,
@@ -99,6 +100,21 @@ export default function AdminPayments() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ userId: "", amount: "", reason: "", dir: "credit" });
   const [detailsId, setDetailsId] = useState(null);
+
+  // /admin/payments?txn=<id> (the link in Telegram alerts): a waiting top-up opens its
+  // review, anything else its details. Closing the dialog drops the id from the address.
+  const { txn: linkedId } = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { data: linked } = useQuery({
+    queryKey: adminKeys.paymentsOne(linkedId),
+    queryFn: async () => (await base44.entities.WalletTransaction.filter({ id: linkedId }, "", 1))?.[0] || null,
+    enabled: !!linkedId,
+  });
+  const linkedTxn = linkedId ? linked || null : null;
+  const linkedWaiting = linkedTxn?.type === "topup" && linkedTxn.status === "pending";
+  const closeLinked = () => {
+    if (linkedId) navigate({ to: "/admin/$section", params: { section: "payments" }, search: {}, replace: true });
+  };
 
   /**
    * Summary/chart data uses a light projection (three columns) while the table
@@ -238,7 +254,7 @@ export default function AdminPayments() {
       </div>
 
       {/* Top-ups waiting for staff (compact list; full request in a dialog). */}
-      <AdminTopupApprovals />
+      <AdminTopupApprovals linked={linkedWaiting ? linkedTxn : null} onCloseLinked={closeLinked} />
 
       <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
         <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
@@ -400,9 +416,9 @@ export default function AdminPayments() {
       </div>
 
       <TransactionDetailsDialog
-        txn={detailsId ? rows.find((r) => r.id === detailsId) || null : null}
+        txn={detailsId ? rows.find((r) => r.id === detailsId) || null : linkedWaiting ? null : linkedTxn}
         typeLabel={typeLabel}
-        onOpenChange={(o) => !o && setDetailsId(null)}
+        onOpenChange={(o) => { if (!o) { setDetailsId(null); closeLinked(); } }}
         onUpdate={load}
       />
 

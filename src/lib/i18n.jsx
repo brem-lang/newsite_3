@@ -892,6 +892,15 @@ const translations = {
         totalDeposits: "Total deposited",
         noData: "No activity in this period."
       },
+      telegram: {
+        title: "Telegram alerts", about: "Top-up messages to the payments team's channel",
+        configured: "Configured", notConfigured: "Not configured", problem: "Problem", checking: "Checking",
+        setupHint: "Add the bot token and channel ID on the server to turn alerts on.",
+        channel: "Channel: {name}", lastSent: "Last sent: {time}", neverSent: "Nothing sent yet", waiting: "{count} waiting to be resent",
+        test: "Send test message", testSent: "Test message sent to the channel", loadError: "Couldn't check Telegram",
+        newTopup: "New top-up to approve", decision: "Top-up approved or rejected", duplicates: "Duplicate warnings",
+        duplicatesHint: "Added to the new top-up message",
+      },
       approvals: {
         subtitle: "Match each payment with your bank or wallet before approving.", totalWaiting: "Waiting", oldest: "Oldest",
         awaiting: "Awaiting approval", method: "Method", reference: "Reference", phone: "Phone", email: "Email",

@@ -1,6 +1,12 @@
 # Telegram alerts for top-ups — plan
 
-Status: plan final, not built (2026-12-18). All decisions are made; nothing below is open.
+Status: built 2026-12-18. Differences from the plan below:
+- `telegram_outbox` also stores `transaction_id`, so retries can re-check for test data.
+- Retries continue for 24 hours (waits of 2, 4, 8… up to 60 minutes) instead of stopping after 5 attempts.
+- `telegram_state` stores the last successful send.
+- Duplicates come from the SQL function `topup_duplicates()`, shared with the review dialog (exact match, ignoring case).
+- Retries run in the scheduled `auctionTick` job (`index.ts`), not in `finalizeAuctions`, which visitors also trigger.
+- Links use `SITE_URL` (bidkita.com).
 
 ## Goal
 

@@ -219,19 +219,24 @@ function TopupReview({ txn, user, name, isPhp, paidText, money, busy, onApprove,
  * details dialog: staff check the member's payment screenshot and upload their
  * own screenshot of the payment received, then confirm. Reject asks for an
  * optional reason, which the member is told.
+ * `linked` is a waiting request opened from its address (?txn=…), if any.
  */
-export default function AdminTopupApprovals() {
+export default function AdminTopupApprovals({ linked = null, onCloseLinked }) {
   const { t } = useI18n();
   const a = t.admin.approvals;
   const qc = useQueryClient();
   const askConfirm = useConfirm();
   const { data: pending = NONE } = useQuery(pendingQuery());
   useTopupRates(); // admin-set currency signs for the paid side
-  const users = useAdminUsersByIds(pending.map((x) => x.user_id), "*");
+  const users = useAdminUsersByIds([...pending, ...(linked ? [linked] : [])].map((x) => x.user_id), "*");
   const [deciding, setDeciding] = useState("");
   const [viewing, setViewing] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [reason, setReason] = useState("");
+  const closeView = () => {
+    setViewing(null);
+    onCloseLinked?.();
+  };
 
   const money = (v) => formatMoney(Math.abs(Number(v || 0)));
   const nameOf = (x) => {
@@ -274,11 +279,11 @@ export default function AdminTopupApprovals() {
       description,
       confirmLabel: t.admin.payments.approve,
     });
-    if (ok && (await decide(txn, "approve", { received_proof_path: receivedPath }))) setViewing(null);
+    if (ok && (await decide(txn, "approve", { received_proof_path: receivedPath }))) closeView();
   };
 
   const openReject = (txn) => {
-    setViewing(null);
+    closeView();
     setRejecting(txn);
     setReason("");
   };
@@ -297,9 +302,9 @@ export default function AdminTopupApprovals() {
     }
   };
 
-  if (!pending.length) return null;
-
-  const view = viewing ? pending.find((x) => x.id === viewing.id) || viewing : null;
+  const opened = viewing || linked;
+  const view = opened ? pending.find((x) => x.id === opened.id) || opened : null;
+  if (!pending.length && !view && !rejecting) return null;
 
   return (
     <div className="rounded-2xl border border-warning/40 bg-warning/5 p-4 space-y-2">
@@ -344,7 +349,7 @@ export default function AdminTopupApprovals() {
       </div>
 
       {/* Details + approve */}
-      <Dialog open={!!view} onOpenChange={(o) => !o && setViewing(null)}>
+      <Dialog open={!!view} onOpenChange={(o) => !o && closeView()}>
         <DialogContent size="lg">
           {view ? (
             <TopupReview

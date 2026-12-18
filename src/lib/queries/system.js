@@ -43,6 +43,38 @@ export function useSetMaintenance() {
   });
 }
 
+/* ---------------------------- Telegram alerts ---------------------------- */
+
+const invokeTelegram = async (name) => {
+  const { data } = await base44.functions.invoke(name, {});
+  if (data?.error) throw new Error(data.error);
+  return data;
+};
+
+/** { configured, channel, problem, last_sent_at, waiting }. The bot token never reaches the browser. */
+export const useTelegramStatus = () =>
+  useQuery({ queryKey: adminKeys.telegram(), queryFn: () => invokeTelegram("telegramStatus"), staleTime: ADMIN_STALE });
+
+export function useTelegramTest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => invokeTelegram("telegramTest"),
+    onSettled: () => qc.invalidateQueries({ queryKey: adminKeys.telegram() }),
+  });
+}
+
+/** Switch one alert on or off (site_settings.tg_alert_*). */
+export function useSetTelegramAlert() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ settings, field, on }) => base44.entities.SiteSettings.update(settings.id, { [field]: on }),
+    onSuccess: (settings) => {
+      qc.setQueryData(systemOverviewQuery().queryKey, (prev) => (prev ? { ...prev, settings } : prev));
+      qc.setQueryData(adminKeys.settings(), settings);
+    },
+  });
+}
+
 /* -------------------------------- checks -------------------------------- */
 // Each check really tries the thing it reports on, and resolves to
 // { state: "ok" | "warn" | "down" | "off" | "paused", detail }.

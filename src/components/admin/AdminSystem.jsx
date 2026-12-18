@@ -11,6 +11,7 @@ import { systemOverviewQuery, useSystemChecks, useSystemOverview } from "@/lib/q
 import { describeEvent } from "@/lib/lifecycleEvents";
 import { useI18n } from "@/lib/i18n";
 import { useNow } from "@/lib/useNow";
+import TelegramAlertsCard from "@/components/admin/TelegramAlertsCard";
 import MaintenanceSwitch from "@/components/admin/MaintenanceSwitch";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,7 @@ export default function AdminSystem() {
             </ul>
           </section>
           <Maintenance overview={overview} />
+          {can("system.manage") ? <TelegramAlertsCard settings={overview?.settings} /> : null}
         </div>
         <Events />
       </div>

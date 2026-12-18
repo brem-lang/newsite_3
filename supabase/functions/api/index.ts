@@ -11,10 +11,18 @@
 import { supabaseAdmin } from "./client.ts";
 import { emailTick, unsubscribe } from "./campaigns.ts";
 import { finalizeAuctions, runBackendFunction } from "./handlers.ts";
+import { tgRetryOutbox } from "./telegram.ts";
+
+/** Every minute: auctions first, then any Telegram alerts still waiting to be sent. */
+async function auctionTick() {
+  const result = await finalizeAuctions();
+  await tgRetryOutbox();
+  return result;
+}
 
 /** Scheduled jobs: the token's name in cron_tokens, and what to run. */
 const JOBS = new Map<string, { token: string; run: () => Promise<unknown> }>([
-  ["auctionTick", { token: "auction_tick", run: finalizeAuctions }],
+  ["auctionTick", { token: "auction_tick", run: auctionTick }],
   ["emailTick", { token: "email_tick", run: emailTick }],
 ]);
 

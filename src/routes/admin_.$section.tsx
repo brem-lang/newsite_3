@@ -2,10 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { adminQueries, systemEventsQuery } from "@/lib/queries/admin";
 import { AppShellSkeleton } from "@/components/skeletons/PageSkeleton";
 import AdminGate from "@/components/AdminGate";
+import { parseAdminSectionSearch } from "@/lib/search";
 import { loadPanel, preloadPanel } from "@/lib/adminPanels";
 
 export const Route = createFileRoute("/admin_/$section")({
   ssr: false,
+  validateSearch: parseAdminSectionSearch,
   head: ({ params }) => ({
     meta: [
       { name: "robots", content: "noindex, nofollow" },
