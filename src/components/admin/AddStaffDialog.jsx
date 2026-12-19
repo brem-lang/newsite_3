@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, Eye, EyeOff, RefreshCw, UserPlus } from "lucide-rea
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
+import { cleanEmail } from "@/lib/cleanEmail";
 import { generatePassword } from "@/components/admin/SetPasswordDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -134,7 +135,7 @@ export default function AddStaffDialog({ open, onOpenChange, roles, onAdded }) {
               </div>
               <div>
                 <Label htmlFor="add-staff-email">{a.email}</Label>
-                <Input id="add-staff-email" type="email" required maxLength={254} autoComplete="off" value={form.email} onChange={set("email")} className="mt-1" />
+                <Input id="add-staff-email" type="email" required maxLength={254} autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: cleanEmail(e.target.value) })} className="mt-1" />
                 <p className="text-xs text-muted-foreground mt-1">{a.emailHint}</p>
               </div>
               <div>

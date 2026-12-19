@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Mail, ArrowLeft, Loader2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { useI18n } from "@/lib/i18n";
+import { cleanEmail } from "@/lib/cleanEmail";
 
 export default function ForgotPassword() {
   const { t } = useI18n();
@@ -58,7 +59,7 @@ export default function ForgotPassword() {
                 autoFocus
                 placeholder={t.authp.emailPlaceholder}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(cleanEmail(e.target.value))}
                 className="pl-10 h-12"
                 required
               />

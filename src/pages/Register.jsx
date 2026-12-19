@@ -11,6 +11,7 @@ import VerifyEmail from "@/components/auth/VerifyEmail";
 import { trackRegistrationOnNextPage } from "@/lib/metaPixel";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
+import { cleanEmail } from "@/lib/cleanEmail";
 import { countryList, countryName, detectCountryFromIp, dialCode, dialCodeList } from "@/lib/countries";
 import SelectField from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
@@ -225,7 +226,7 @@ export default function Register() {
             autoComplete="email"
             placeholder={t.authp.emailPlaceholder}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => setEmail(cleanEmail(e.target.value))}
             className={cn(inputCls, "pl-9")}
             required
           />

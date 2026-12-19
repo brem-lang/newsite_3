@@ -9,6 +9,7 @@ import AuthLayout from "@/components/AuthLayout";
 import VerifyEmail, { RESEND_COOLDOWN, resendWait } from "@/components/auth/VerifyEmail";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
+import { cleanEmail } from "@/lib/cleanEmail";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -101,7 +102,7 @@ export default function Login() {
               autoFocus
               placeholder={t.authp.emailPlaceholder}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => setEmail(cleanEmail(e.target.value))}
               className="pl-10 h-12"
               required
             />

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Shield, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
+import { cleanEmail } from "@/lib/cleanEmail";
 import { startStaffSessionClock, staffSignOutMessage } from "@/components/admin/StaffSessionGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,7 +69,7 @@ export default function AdminLogin({ onVerified }) {
               autoComplete="username"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => setEmail(cleanEmail(e.target.value))}
               placeholder={t.authp.emailPlaceholder}
             />
           </div>

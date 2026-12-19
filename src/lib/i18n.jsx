@@ -1064,7 +1064,9 @@ const translations = {
         rejectHint: "{name} won't be able to join auctions or bid, and gets an email with your note.",
         approve: "Verify", reject: "Reject",
         approved: "User verified", rejected: "User rejected",
-        colName: "Name", colEmail: "Email", colStatus: "Status", colDate: "Registered",
+        colName: "Name", colEmail: "Email", colStatus: "Status", colDate: "Registered", colMember: "Member", colNote: "Note",
+        filterAll: "All", loadError: "Members could not be loaded.", retry: "Try again",
+        emptyVerified: "No verified members yet.", emptyRejected: "No rejected members.",
         recent: "Verified and rejected members",
         note: "Note (optional)",
         status: { pending: "Pending", verified: "Verified", rejected: "Rejected", staff: "Staff · no verification" }
