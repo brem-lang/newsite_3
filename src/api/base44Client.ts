@@ -1,3 +1,4 @@
+import { captchaError, captchaOption } from "@/lib/captcha";
 import { supabase, supabaseAdmin } from "@/lib/supabase";
 
 /**
@@ -530,8 +531,8 @@ const auth = {
   /** No-op: supabase-js manages the session itself. */
   setToken(_token?: string) {},
   async loginViaEmailPassword(email: string, password: string) {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password, options: await captchaOption() });
+    if (error) throw captchaError(error);
     invalidateProfileCache();
     return data;
   },
@@ -561,6 +562,7 @@ const auth = {
       email,
       password,
       options: {
+        ...(await captchaOption()),
         emailRedirectTo: `${window.location.origin}/`,
         data: {
           first_name: firstName || null,
@@ -573,7 +575,7 @@ const auth = {
         },
       },
     });
-    if (error) throw error;
+    if (error) throw captchaError(error);
     // Supabase answers a sign-up for an email that already has an account
     // with a user that has no identities (and no error), to avoid revealing
     // which emails exist. Without this check the page would wait for a code
@@ -592,15 +594,16 @@ const auth = {
     return { access_token: data.session?.access_token, ...data };
   },
   async resendOtp(email: string) {
-    const { error } = await supabase.auth.resend({ type: "signup", email });
-    if (error) throw error;
+    const { error } = await supabase.auth.resend({ type: "signup", email, options: await captchaOption() });
+    if (error) throw captchaError(error);
     return { ok: true };
   },
   async resetPasswordRequest(email: string) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      ...(await captchaOption()),
       redirectTo: `${window.location.origin}/reset-password`,
     });
-    if (error) throw error;
+    if (error) throw captchaError(error);
     return { ok: true };
   },
   async resetPassword({ newPassword }: { resetToken?: string; newPassword: string }) {
@@ -618,8 +621,11 @@ const auth = {
     const { data: sess } = await auth.getSession();
     const email = sess.session?.user?.email;
     if (!email) throw unauthorized("not_signed_in");
-    const reauth = await auth.signInWithPassword({ email, password: currentPassword });
-    if (reauth.error) throw unauthorized("invalid_current_password");
+    const reauth = await auth.signInWithPassword({ email, password: currentPassword, options: await captchaOption() });
+    if (reauth.error) {
+      const refused = captchaError(reauth.error);
+      throw refused.code === "captcha_failed" ? refused : unauthorized("invalid_current_password");
+    }
     const { error } = await auth.updateUser({ password: newPassword });
     if (error) throw Object.assign(new Error(error.message), { status: 422, code: error.code, reasons: (error as Row)["reasons"] });
     return { ok: true };
@@ -691,8 +697,8 @@ const adminAuth = {
     return !!data.session;
   },
   async login(email: string, password: string) {
-    const { error } = await supabaseAdmin.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const { error } = await supabaseAdmin.auth.signInWithPassword({ email, password, options: await captchaOption() });
+    if (error) throw captchaError(error);
     return loadProfile(supabaseAdmin);
   },
   async logout() {

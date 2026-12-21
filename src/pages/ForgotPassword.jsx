@@ -14,17 +14,23 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
     try {
       await base44.auth.resetPasswordRequest(email);
-    } catch {
-      // Always show success regardless
+      setSent(true);
+    } catch (err) {
+      // Anything else looks like success, so nobody can probe which emails
+      // exist. The bot check says nothing about the email, and no email is
+      // sent when it fails, so that one is shown.
+      if (err?.code === "captcha_failed") setError(err.message);
+      else setSent(true);
     } finally {
       setLoading(false);
-      setSent(true);
     }
   };
 
@@ -48,6 +54,11 @@ export default function ForgotPassword() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div role="alert" className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+              {error}
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="email">{t.authp.email}</Label>
             <div className="relative">

@@ -39,7 +39,8 @@ const policy = [
   "default-src 'self'",
   // Cloudflare injects its Web Analytics beacon into every page it proxies.
   // connect.facebook.net: the Meta Pixel (src/lib/metaPixel.js).
-  `script-src 'self' ${hashes.join(" ")} https://static.cloudflareinsights.com https://connect.facebook.net`,
+  // challenges.cloudflare.com: the Turnstile bot check (src/lib/captcha.js).
+  `script-src 'self' ${hashes.join(" ")} https://static.cloudflareinsights.com https://connect.facebook.net https://challenges.cloudflare.com`,
   // Radix, sonner and React style props inject inline styles.
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
@@ -51,7 +52,7 @@ const policy = [
   `connect-src 'self' ${apiOrigin} ${realtimeOrigin} https://ipapi.co https://ipwho.is https://get.geojs.io https://cloudflareinsights.com https://www.facebook.com https://connect.facebook.net`,
   "manifest-src 'self'",
   "worker-src 'self' blob:",
-  "frame-src 'none'",
+  "frame-src https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

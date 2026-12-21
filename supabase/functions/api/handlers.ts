@@ -2425,10 +2425,12 @@ async function addStaff(actor: Row, body: Payload) {
 async function passwordWorks(email: string, password: string): Promise<boolean> {
   const url = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
   const key = Deno.env.get("SUPABASE_ANON_KEY") || "";
-  if (!url || !key) throw new Error("password_check_unavailable");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!url || !key || !service) throw new Error("password_check_unavailable");
   const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
     method: "POST",
-    headers: { apikey: key, "Content-Type": "application/json" },
+    // The service role skips the bot check, which only a browser can pass.
+    headers: { apikey: key, Authorization: `Bearer ${service}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) return false;

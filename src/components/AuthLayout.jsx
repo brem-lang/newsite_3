@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { warmCaptcha } from "@/lib/captcha";
 import { useIsMobileView } from "@/lib/useIsMobileView";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +88,7 @@ function CompactAuthLayout({ icon: Icon, title, subtitle, footer, children, isMo
 }
 
 export default function AuthLayout({ icon: Icon, title, subtitle, footer, children, compact = false }) {
+  useEffect(warmCaptcha, []);
   const isMobile = useIsMobileView();
   const { t, dir } = useI18n();
 

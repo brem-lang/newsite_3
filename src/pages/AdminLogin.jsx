@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Shield, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { cleanEmail } from "@/lib/cleanEmail";
+import { warmCaptcha } from "@/lib/captcha";
 import { startStaffSessionClock, staffSignOutMessage } from "@/components/admin/StaffSessionGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,8 @@ export default function AdminLogin({ onVerified }) {
   const [error, setError] = useState("");
   // Why the last staff session ended (idle, 12-hour limit, expired), if it did.
   const [notice] = useState(() => (typeof window === "undefined" ? "" : staffSignOutMessage()));
+
+  useEffect(warmCaptcha, []);
 
   const submit = async (e) => {
     e.preventDefault();
