@@ -621,7 +621,7 @@ const auth = {
     const reauth = await auth.signInWithPassword({ email, password: currentPassword });
     if (reauth.error) throw unauthorized("invalid_current_password");
     const { error } = await auth.updateUser({ password: newPassword });
-    if (error) throw Object.assign(new Error(error.message), { status: 422 });
+    if (error) throw Object.assign(new Error(error.message), { status: 422, code: error.code, reasons: (error as Row)["reasons"] });
     return { ok: true };
   },
   async loginWithProvider(_provider: string, _returnTo?: string): Promise<{ redirected: boolean }> {

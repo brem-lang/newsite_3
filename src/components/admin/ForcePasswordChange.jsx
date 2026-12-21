@@ -5,9 +5,8 @@ import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const MIN = 8;
-const MAX = 72;
+import PasswordRules from "@/components/auth/PasswordRules";
+import { PASSWORD_MAX, passwordProblem } from "@/lib/passwordRule";
 
 /**
  * Shown instead of the admin panel while a staff member still has a password
@@ -24,9 +23,8 @@ export default function ForcePasswordChange({ onDone, onSignOut }) {
   const [error, setError] = useState("");
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const tooShort = form.next.length > 0 && form.next.length < MIN;
   const mismatch = form.confirm.length > 0 && form.confirm !== form.next;
-  const valid = form.current && form.next.length >= MIN && form.next.length <= MAX && form.confirm === form.next;
+  const valid = form.current && !passwordProblem(form.next) && form.confirm === form.next;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,7 +38,7 @@ export default function ForcePasswordChange({ onDone, onSignOut }) {
       });
       const code = res.data?.error;
       if (code) {
-        setError(f.errors[code] || code);
+        setError(f.errors[code] || t.authp.pwErrors[code] || code);
         return;
       }
       setForm({ current: "", next: "", confirm: "" });
@@ -83,12 +81,12 @@ export default function ForcePasswordChange({ onDone, onSignOut }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="fpc-next">{f.next}</Label>
-            <Input id="fpc-next" type={type} autoComplete="new-password" maxLength={MAX} value={form.next} onChange={set("next")} />
-            <p className={tooShort ? "text-[11px] text-destructive" : "text-[11px] text-muted-foreground"}>{f.rule}</p>
+            <Input id="fpc-next" aria-describedby="fpc-rules" type={type} autoComplete="new-password" maxLength={PASSWORD_MAX} value={form.next} onChange={set("next")} />
+            <PasswordRules id="fpc-rules" password={form.next} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="fpc-confirm">{f.confirm}</Label>
-            <Input id="fpc-confirm" type={type} autoComplete="new-password" maxLength={MAX} value={form.confirm} onChange={set("confirm")} />
+            <Input id="fpc-confirm" type={type} autoComplete="new-password" maxLength={PASSWORD_MAX} value={form.confirm} onChange={set("confirm")} />
             {mismatch && <p className="text-[11px] text-destructive">{f.mismatch}</p>}
           </div>
 

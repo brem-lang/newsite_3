@@ -7,23 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-
-const MIN = 8;
-const MAX = 72;
-// No look-alike characters (0/O, 1/l/I) so it can be read out to someone.
-const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-
-export function generatePassword(length = 12) {
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (n) => CHARS[n % CHARS.length]).join("");
-}
-
-const ERRORS = {
-  password_too_short: `The password must be at least ${MIN} characters.`,
-  password_too_long: `The password can be at most ${MAX} characters.`,
-  password_is_email: "The password can't be the email address.",
-};
+import PasswordRules from "@/components/auth/PasswordRules";
+import { useI18n } from "@/lib/i18n";
+import { PASSWORD_MAX, generatePassword, passwordProblem } from "@/lib/passwordRule";
 
 /**
  * Admin: set a member's password directly (setUserPassword on the server),
@@ -31,6 +17,7 @@ const ERRORS = {
  * in-app notification; the admin passes the new password on themselves.
  */
 export default function SetPasswordDialog({ user, open, onOpenChange, staff = false, onSaved }) {
+  const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
@@ -48,9 +35,8 @@ export default function SetPasswordDialog({ user, open, onOpenChange, staff = fa
 
   if (!user) return null;
   const name = user.full_name || user.email || "";
-  const tooShort = password.length > 0 && password.length < MIN;
   const mismatch = confirm.length > 0 && confirm !== password;
-  const valid = password.length >= MIN && password.length <= MAX && confirm === password;
+  const valid = !passwordProblem(password, user.email || "") && confirm === password;
 
   const generate = () => {
     const next = generatePassword();
@@ -74,7 +60,7 @@ export default function SetPasswordDialog({ user, open, onOpenChange, staff = fa
     try {
       const res = await base44.functions.invoke("setUserPassword", { user_id: user.id, password, ...(staff ? { force_change: forceChange } : {}) });
       if (res.data?.error) {
-        toast.error(ERRORS[res.data.error] || res.data.error);
+        toast.error(t.authp.pwErrors[res.data.error] || res.data.error);
         return;
       }
       toast.success(`New password set for ${name}`);
@@ -119,8 +105,9 @@ export default function SetPasswordDialog({ user, open, onOpenChange, staff = fa
                   id="set-pw-new"
                   type={show ? "text" : "password"}
                   autoComplete="new-password"
+                  aria-describedby="set-pw-rules"
                   value={password}
-                  maxLength={MAX}
+                  maxLength={PASSWORD_MAX}
                   onChange={(e) => setPassword(e.target.value)}
                   className="pe-20 font-mono"
                 />
@@ -142,9 +129,7 @@ export default function SetPasswordDialog({ user, open, onOpenChange, staff = fa
                   </Button>
                 </div>
               </div>
-              <p className={tooShort ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-                At least {MIN} characters.
-              </p>
+              <PasswordRules id="set-pw-rules" password={password} />
             </div>
 
             <div className="space-y-1.5">
@@ -154,7 +139,7 @@ export default function SetPasswordDialog({ user, open, onOpenChange, staff = fa
                 type={show ? "text" : "password"}
                 autoComplete="new-password"
                 value={confirm}
-                maxLength={MAX}
+                maxLength={PASSWORD_MAX}
                 onChange={(e) => setConfirm(e.target.value)}
                 className="font-mono"
               />

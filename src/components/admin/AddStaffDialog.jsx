@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
 import { cleanEmail } from "@/lib/cleanEmail";
-import { generatePassword } from "@/components/admin/SetPasswordDialog";
+import { PASSWORD_MAX, generatePassword, passwordProblem } from "@/lib/passwordRule";
+import PasswordRules from "@/components/auth/PasswordRules";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,6 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogForm, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 
-const MIN = 8;
-const MAX = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const selectCls = "w-full mt-1 h-10 rounded-md border border-input bg-background px-3 text-sm";
 const EMPTY = { full_name: "", email: "", role: "", password: "", force_change: true };
@@ -44,12 +43,9 @@ export default function AddStaffDialog({ open, onOpenChange, roles, onAdded }) {
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const email = form.email.trim().toLowerCase();
-  const passwordError =
-    form.password.length > 0 && form.password.length < MIN ? a.errors.password_too_short
-      : form.password && form.password.trim().toLowerCase() === email ? a.errors.password_is_email
-        : "";
+  const problem = passwordProblem(form.password, email);
   const valid = form.full_name.trim().length >= 2 && EMAIL_RE.test(email) && form.role
-    && form.password.length >= MIN && form.password.length <= MAX && !passwordError;
+    && !problem;
   const roleInfo = roles.find((r) => r.slug === form.role)?.description;
   const signInUrl = `${window.location.origin}/admin`;
 
@@ -80,7 +76,7 @@ export default function AddStaffDialog({ open, onOpenChange, roles, onAdded }) {
       });
       const code = res.data?.error;
       if (code) {
-        toast.error(a.errors[code] || code);
+        toast.error(t.authp.pwErrors[code] || code);
         return;
       }
       setDone({ name: form.full_name.trim(), email, password: form.password, force_change: form.force_change, converted: !!res.data?.converted });
@@ -158,7 +154,8 @@ export default function AddStaffDialog({ open, onOpenChange, roles, onAdded }) {
                     id="add-staff-password"
                     type={show ? "text" : "password"}
                     autoComplete="new-password"
-                    maxLength={MAX}
+                    maxLength={PASSWORD_MAX}
+                    aria-describedby="add-staff-password-rules"
                     value={form.password}
                     onChange={set("password")}
                     className="pe-10 font-mono"
@@ -170,7 +167,8 @@ export default function AddStaffDialog({ open, onOpenChange, roles, onAdded }) {
                     {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </Button>
                 </div>
-                <p className={passwordError ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{passwordError || a.passwordRule}</p>
+                <PasswordRules id="add-staff-password-rules" password={form.password} />
+                {problem === "password_is_email" && <p className="text-xs text-destructive">{t.authp.pwErrors[problem]}</p>}
               </div>
               <label className="flex items-start gap-2.5 text-sm cursor-pointer">
                 <Checkbox checked={form.force_change} onCheckedChange={(v) => setForm({ ...form, force_change: v === true })} className="mt-0.5" />

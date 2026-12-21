@@ -2,6 +2,8 @@ import React, { useId, useState } from "react";
 import { KeyRound, Eye, EyeOff } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useI18n } from "@/lib/i18n";
+import { passwordProblem, passwordRejection } from "@/lib/passwordRule";
+import PasswordRules from "@/components/auth/PasswordRules";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +17,7 @@ import { cn } from "@/lib/utils";
  */
 export default function ChangePassword({ user, embedded = false, onCancel }) {
   const { t } = useI18n();
+  const c = t.authp.pwChange;
   const id = useId();
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [show, setShow] = useState(false);
@@ -23,15 +26,16 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
   const submit = async (e) => {
     e?.preventDefault();
     if (!form.current || !form.next || !form.confirm) {
-      toast.error("Please fill in all fields");
+      toast.error(c.fillAll);
       return;
     }
-    if (form.next.length < 8) {
-      toast.error("New password must be at least 8 characters");
+    const problem = passwordProblem(form.next, user?.email);
+    if (problem) {
+      toast.error(t.authp.pwErrors[problem]);
       return;
     }
     if (form.next !== form.confirm) {
-      toast.error("New passwords do not match");
+      toast.error(t.authp.pwMismatch);
       return;
     }
     setBusy(true);
@@ -41,13 +45,12 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
         currentPassword: form.current,
         newPassword: form.next,
       });
-      toast.success("Password updated successfully");
+      toast.success(c.updated);
       setForm({ current: "", next: "", confirm: "" });
     } catch (e) {
       const st = e?.status;
-      if (st === 401) toast.error("Current password is incorrect");
-      else if (st === 422) toast.error("New password does not meet requirements");
-      else toast.error(e.message || "Failed to update password");
+      if (st === 401) toast.error(c.wrongCurrent);
+      else toast.error(t.authp.pwErrors[passwordRejection(e)] || e.message || c.failed);
     } finally {
       setBusy(false);
     }
@@ -64,12 +67,12 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
       {!embedded && (
         <div className="flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-primary" />
-          <h2 className="font-heading text-lg font-semibold">{"Change password"}</h2>
+          <h2 className="font-heading text-lg font-semibold">{c.title}</h2>
         </div>
       )}
       <div className={embedded ? "space-y-3" : "grid sm:grid-cols-3 gap-3"}>
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-current`} className="text-xs">{"Current password"}</Label>
+          <Label htmlFor={`${id}-current`} className="text-xs">{c.current}</Label>
           <Input
             id={`${id}-current`}
             type={show ? "text" : "password"}
@@ -79,7 +82,7 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-next`} className="text-xs">{"New password"}</Label>
+          <Label htmlFor={`${id}-next`} className="text-xs">{c.next}</Label>
           <Input
             id={`${id}-next`}
             type={show ? "text" : "password"}
@@ -88,10 +91,10 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
             value={form.next}
             onChange={(e) => setForm({ ...form, next: e.target.value })}
           />
-          <p id={`${id}-hint`} className="text-[11px] text-muted-foreground">{"At least 8 characters."}</p>
+          <PasswordRules id={`${id}-hint`} password={form.next} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-confirm`} className="text-xs">{"Confirm new password"}</Label>
+          <Label htmlFor={`${id}-confirm`} className="text-xs">{c.confirm}</Label>
           <Input
             id={`${id}-confirm`}
             type={show ? "text" : "password"}
@@ -111,7 +114,7 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
           onClick={() => setShow((s) => !s)}
         >
           {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          {show ? "Hide" : "Show"}
+          {show ? t.authp.pwRules.hide : t.authp.pwRules.show}
         </Button>
         <div className="flex items-center gap-2">
           {onCancel && (
@@ -120,7 +123,7 @@ export default function ChangePassword({ user, embedded = false, onCancel }) {
             </Button>
           )}
           <Button type="submit" disabled={busy} className={cn("gap-1.5", embedded && "min-w-[9rem]")}>
-            {busy ? (t.admin?.saving || "…") : "Update password"}
+            {busy ? (t.admin?.saving || "…") : c.submit}
           </Button>
         </div>
       </div>

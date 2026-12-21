@@ -6,7 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Lock, Loader2, AlertTriangle } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
+import PasswordRules from "@/components/auth/PasswordRules";
 import { useI18n } from "@/lib/i18n";
+import { passwordProblem, passwordRejection } from "@/lib/passwordRule";
 import { isStaffUser } from "@/lib/verification";
 
 const route = getRouteApi("/reset-password");
@@ -22,6 +24,7 @@ export default function ResetPassword() {
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -45,6 +48,11 @@ export default function ResetPassword() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      setError(t.authp.pwErrors[problem]);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError(t.authp.pwMismatch);
       return;
@@ -61,7 +69,7 @@ export default function ResetPassword() {
       }
       window.location.href = "/login";
     } catch (err) {
-      setError(err.message || t.authp.resetFailed);
+      setError(t.authp.pwErrors[passwordRejection(err)] || err.message || t.authp.resetFailed);
     } finally {
       setLoading(false);
     }
@@ -103,7 +111,7 @@ export default function ResetPassword() {
       subtitle={t.authp.resetSubtitle}
     >
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+        <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
           {error}
         </div>
       )}
@@ -114,7 +122,8 @@ export default function ResetPassword() {
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
               id="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
+              aria-describedby="password-rules"
               autoComplete="new-password"
               autoFocus
               placeholder="••••••••"
@@ -125,13 +134,19 @@ export default function ResetPassword() {
             />
           </div>
         </div>
+        <PasswordRules
+          id="password-rules"
+          password={newPassword}
+          show={showPassword}
+          onToggleShow={() => setShowPassword((v) => !v)}
+        />
         <div className="space-y-2">
           <Label htmlFor="confirm">{t.authp.confirmPassword}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
               id="confirm"
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder="••••••••"
               value={confirmPassword}

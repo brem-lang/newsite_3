@@ -2288,11 +2288,11 @@ async function setUserPassword(actor: Row, body: Payload) {
   const userId = body["user_id"];
   const password = typeof body["password"] === "string" ? body["password"] : "";
   if (!userId) return fail("Missing user_id");
-  if (password.length < 8) return fail("password_too_short", 422);
-  if (password.length > 72) return fail("password_too_long", 422);
 
   const target = await getUser(String(userId));
   if (!target) return fail("User not found", 404);
+  const badPassword = checkNewPassword(password, String(target["email"] || ""));
+  if (badPassword) return fail(badPassword, 422);
   if (target["is_super"] && !actor["is_super"]) return fail("Cannot edit a super admin", 403);
   if (isStaff(target) && !actor["is_super"]) return fail("Only a super admin can change a staff password", 403);
 
@@ -2305,7 +2305,7 @@ async function setUserPassword(actor: Row, body: Payload) {
     String(userId),
     staffAccount ? { password, email_confirm: true } : { password },
   );
-  if (error) return fail(error.message, 422);
+  if (error) return fail(passwordRefusal(error as Row), 422);
   if (staffAccount) {
     await mustWrite(admin.from("profiles").update({ must_change_password: forceChange }).eq("id", String(userId)));
   }
@@ -2330,11 +2330,23 @@ async function setUserPassword(actor: Row, body: Payload) {
  */
 const STAFF_ADDS_PER_HOUR = 20;
 
+/** Same rule as src/lib/passwordRule.js and the login server's GOTRUE_PASSWORD_* settings. */
 function checkNewPassword(password: unknown, email: string): string | null {
-  if (typeof password !== "string" || password.length < 8) return "password_too_short";
-  if (password.length > 72) return "password_too_long";
+  if (typeof password !== "string" || password.length < 10) return "password_too_short";
+  if (new TextEncoder().encode(password).length > 72) return "password_too_long";
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return "password_needs_letter_number";
   if (password.trim().toLowerCase() === email.toLowerCase()) return "password_is_email";
   return null;
+}
+
+/** Turns the login server's refusal of a password into one of our error codes. */
+function passwordRefusal(error: Row): string {
+  if (error["code"] === "same_password") return "password_unchanged";
+  if (error["code"] !== "weak_password") return String(error["message"] || "The password could not be saved");
+  const reasons = (error["reasons"] || []) as string[];
+  if (reasons.includes("length")) return "password_too_short";
+  if (reasons.includes("characters")) return "password_needs_letter_number";
+  return "password_leaked";
 }
 
 async function addStaff(actor: Row, body: Payload) {
@@ -2371,7 +2383,7 @@ async function addStaff(actor: Row, body: Payload) {
       return fail("This customer has bids or wallet history, so they can't become staff. Use a work email instead.", 409);
     }
     const { error } = await admin.auth.admin.updateUserById(existing["id"], { password: password as string });
-    if (error) return fail(error.message, 422);
+    if (error) return fail(passwordRefusal(error as Row), 422);
     await grantStaffAccess(existing["id"], role, profileFields);
     await logAdminAction(actor, "staff_added", "user", existing["id"], `${email}: ${role["slug"]} (was a customer)`);
     await notify({
@@ -2390,6 +2402,7 @@ async function addStaff(actor: Row, body: Payload) {
     user_metadata: { full_name: fullName },
   });
   const userId = created?.user?.id;
+  if ((error as Row | null)?.["code"] === "weak_password") return fail(passwordRefusal(error as Row), 422);
   if (error || !userId) {
     const taken = /already|registered|exists/i.test(error?.message || "");
     return fail(taken ? "An account with this email already exists." : error?.message || "The account could not be created", taken ? 409 : 500);
@@ -2447,7 +2460,7 @@ async function changeOwnPassword(user: Row, body: Payload) {
   if (!works) return fail("invalid_current_password", 400);
 
   const { error } = await admin.auth.admin.updateUserById(String(user["id"]), { password: next as string });
-  if (error) return fail(error.message, 422);
+  if (error) return fail(passwordRefusal(error as Row), 422);
   await mustWrite(admin.from("profiles").update({ must_change_password: false }).eq("id", user["id"]));
   await logAdminAction(user, "staff_password_changed", "user", String(user["id"]), email);
   return ok({ ok: true });

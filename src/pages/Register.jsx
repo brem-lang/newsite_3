@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, Mail, Lock, Loader2, User, Globe, Phone } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
+import PasswordRules from "@/components/auth/PasswordRules";
 import VerifyEmail from "@/components/auth/VerifyEmail";
 import { trackRegistrationOnNextPage } from "@/lib/metaPixel";
 import { postLoginDest } from "@/lib/authReturnTo";
 import { useI18n } from "@/lib/i18n";
 import { cleanEmail } from "@/lib/cleanEmail";
+import { passwordProblem, passwordRejection } from "@/lib/passwordRule";
 import { countryList, countryName, detectCountryFromIp, dialCode, dialCodeList } from "@/lib/countries";
 import SelectField from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,7 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [marketingEmails, setMarketingEmails] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,6 +57,11 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    const problem = passwordProblem(password, email);
+    if (problem) {
+      setError(t.authp.pwErrors[problem]);
+      return;
+    }
     if (password !== confirmPassword) {
       setError(t.authp.pwMismatch);
       return;
@@ -94,7 +102,7 @@ export default function Register() {
       }
       setShowOtp(true);
     } catch (err) {
-      setError(err.message || t.authp.registerFailed);
+      setError(t.authp.pwErrors[passwordRejection(err)] || err.message || t.authp.registerFailed);
     } finally {
       setLoading(false);
     }
@@ -235,7 +243,8 @@ export default function Register() {
         <FormField id="password" label={t.authp.password} icon={Lock}>
           <Input
             id="password"
-            type="password"
+            type={showPassword ? "text" : "password"}
+            aria-describedby="password-rules"
             autoComplete="new-password"
             placeholder="••••••••"
             value={password}
@@ -247,7 +256,7 @@ export default function Register() {
         <FormField id="confirm" label={t.authp.confirmPassword} icon={Lock}>
           <Input
             id="confirm"
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder="••••••••"
             value={confirmPassword}
@@ -256,6 +265,14 @@ export default function Register() {
             required
           />
         </FormField>
+
+        <PasswordRules
+          id="password-rules"
+          password={password}
+          show={showPassword}
+          onToggleShow={() => setShowPassword((v) => !v)}
+          className="col-span-2 -mt-1.5"
+        />
 
         <p className="col-span-2 -mt-1 text-[11px] leading-snug text-muted-foreground">{t.authp.phoneNote}</p>
 
