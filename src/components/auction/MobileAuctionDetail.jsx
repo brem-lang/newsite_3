@@ -131,15 +131,17 @@ function BidderStack({ bids = [], participantIds = [], names }) {
   const seen = [];
   bids.forEach((b) => { if (b?.user_id && !seen.includes(b.user_id)) seen.push(b.user_id); });
   participantIds.forEach((id) => { if (id && !seen.includes(id)) seen.push(id); });
-  const shown = seen.slice(0, 3);
-  const extra = Math.max(0, seen.length - shown.length);
-  if (!seen.length) return <div className="h-8" aria-hidden="true" />;
+  // Other members' ids are blank: they still count, and show as a dot.
+  const total = Math.max(seen.length, participantIds.length);
+  const shown = Array.from({ length: Math.min(3, total) }, (_, i) => seen[i] || "");
+  const extra = total - shown.length;
+  if (!total) return <div className="h-8" aria-hidden="true" />;
   return (
     <div className="flex h-8 items-center gap-2">
       <div className="flex">
         {shown.map((id, i) => (
           <span
-            key={id}
+            key={id || i}
             className={cn(
               "grid h-8 w-8 place-items-center rounded-full border-2 border-card bg-secondary text-[10px] font-extrabold text-primary",
               i > 0 && "-ms-2.5"

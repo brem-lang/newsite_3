@@ -115,6 +115,20 @@ function, the front end, then `migrations/20261231000000_payment_secrets_write_o
 Then create a new Stripe secret key, save it, and revoke the old one, because staff
 could read it before.
 
+### Who can read auctions
+
+Private columns of `auctions` (costs, participant ids, winner and leader ids, internal
+limits) can't be read by members. The site reads views: `auctions_public` (signed out),
+`auctions_member` (signed in) and `auctions_staff` (admin). Deploy in this order:
+
+1. `migrations/20270101000000_auction_views.sql`. Nothing changes for the current site.
+2. The new front end.
+3. At a quiet time, after a backup: `migrations/20270102000000_auctions_hide_private_columns.sql`.
+   To undo it at once: `rollback/auctions_hide_private_columns_undo.sql`.
+
+A new column on `auctions` must be added to the views, and granted if members may see it
+(see the note in step 1's file).
+
 ### Member verification
 
 Confirming the email address verifies a member, so they can join and bid at

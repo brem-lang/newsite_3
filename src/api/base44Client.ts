@@ -181,6 +181,23 @@ function cachedRead(table: string, key: string, run: () => Promise<Row[]>) {
   return promise;
 }
 
+/**
+ * Auction columns only staff may read. Live updates never carry them (the
+ * database hides them), so drop them if they do: every screen then behaves the
+ * same whether or not 20270102000000_auctions_hide_private_columns.sql has run.
+ */
+const PRIVATE_AUCTION_COLUMNS = [
+  "cost_price", "other_cost", "subscriber_ids", "winner_id", "highest_bidder_id", "winner_notified",
+  "created_by", "hold_retry_minutes", "max_submissions_per_user", "max_submissions_per_request",
+  "submission_cooldown_seconds",
+];
+
+function withoutPrivateColumns(row: Row): Row {
+  const safe = { ...row };
+  for (const column of PRIVATE_AUCTION_COLUMNS) delete safe[column];
+  return safe;
+}
+
 function makeEntity(name: string) {
   const table = TABLES[name];
   if (!table) throw new Error(`Unknown entity: ${name}`);
@@ -191,12 +208,16 @@ function makeEntity(name: string) {
   const isBid = table === "bids";
 
   /**
-   * Signed-out visitors read auctions through a public view that omits internal
-   * cost figures and participant identifiers. Signed-in users read the table.
+   * Auctions are read through a view for each kind of visitor, because the
+   * table's private columns (costs, participant ids) can't be read directly:
+   * staff on /admin get every column, members get no costs and only their own
+   * id, signed-out visitors get neither. Writes still go to the table.
    */
   async function source() {
     if (!isAuction) return table;
-    return (await hasSession(db())) ? "auctions" : "auctions_public";
+    const client = db();
+    if (!(await hasSession(client))) return "auctions_public";
+    return client === supabaseAdmin ? "auctions_staff" : "auctions_member";
   }
 
   /** True when the table needs a session the visitor does not have. */
@@ -295,17 +316,18 @@ function makeEntity(name: string) {
       return (await finish([data]))[0];
     },
     async create(values: Row) {
-      const { data, error } = await db().from(table).insert(values).select().single();
+      // Reading back a whole auction row would fail: some columns are private.
+      const { data, error } = await db().from(table).insert(values).select(isAuction ? "id" : "*").single();
       if (error) throw error;
       clearReadCache(table);
-      return data;
+      return isAuction ? { ...values, ...data } : data;
     },
     async update(id: string, values: Row) {
-      const { data, error } = await db().from(table).update(values).eq("id", id).select().single();
+      const { data, error } = await db().from(table).update(values).eq("id", id).select(isAuction ? "id" : "*").single();
       if (error) throw error;
       clearReadCache(table);
       if (table === "profiles" || table === "user_roles") invalidateProfileCache();
-      return data;
+      return isAuction ? { ...values, ...data } : data;
     },
     async delete(id: string) {
       const { error } = await db().from(table).delete().eq("id", id);
@@ -322,6 +344,9 @@ function makeEntity(name: string) {
      * the moment to re-fetch anything that may have been missed.
      *
      * Subscribers with the same table + filter share one channel.
+     *
+     * Auction events never include PRIVATE_AUCTION_COLUMNS: re-read the row when
+     * a screen needs them (needsReread in @/lib/auctionRows).
      */
     subscribe(
       cb: (event: { id?: string; data: Row; event: string; type: string }) => void,
@@ -354,7 +379,8 @@ function subscribeShared(client: Row, table: string, filter: string | undefined,
         "postgres_changes",
         { event: "*", schema: "public", table, ...(filter ? { filter } : {}) },
         (payload: Row) => {
-          const row = payload.new && Object.keys(payload.new).length ? payload.new : payload.old;
+          const raw = payload.new && Object.keys(payload.new).length ? payload.new : payload.old;
+          const row = table === "auctions" ? withoutPrivateColumns(raw) : raw;
           const evt = String(payload.eventType || payload.type || "");
           clearReadCache(table);
           const event = { id: row?.id, data: row || {}, event: evt, type: REALTIME_TYPES[evt] || evt.toLowerCase() };

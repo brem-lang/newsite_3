@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { formatCountdownCompact, timeRemaining } from "@/lib/auction";
 import LiveAuctionMonitor, { computeLiveStats } from "@/components/admin/LiveAuctionMonitor";
 
+import { needsReread, throttled } from "@/lib/auctionRows";
 import { formatMoney } from "@/lib/currency";
 const NONE = [];
 
@@ -71,7 +72,8 @@ export default function AdminLive() {
   const loadAuctions = useCallback(() => qc.invalidateQueries({ queryKey: liveKey }), [qc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    return base44.entities.Auction.subscribe(
+    const reread = throttled(loadAuctions, 1000);
+    const unsubscribe = base44.entities.Auction.subscribe(
       ({ data, event }) => {
         if (!data?.id) return;
         qc.setQueryData(liveKey, (prev = []) => {
@@ -83,6 +85,8 @@ export default function AdminLive() {
             qc.invalidateQueries({ queryKey: liveKey }, { cancelRefetch: false });
             return prev;
           }
+          // Live updates don't say who joined or leads: read those again.
+          if (needsReread(prev[i], data)) reread.run();
           const next = [...prev];
           next[i] = { ...next[i], ...data };
           return next;
@@ -90,6 +94,10 @@ export default function AdminLive() {
       },
       { onReconnect: loadAuctions },
     );
+    return () => {
+      reread.cancel();
+      unsubscribe();
+    };
   }, [qc, loadAuctions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Per-auction detail (bids, credits, wallet rows), one cached query each.

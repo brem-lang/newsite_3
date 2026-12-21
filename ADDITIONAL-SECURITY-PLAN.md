@@ -92,6 +92,8 @@ Ship the front end and function first, then the server settings. Existing passwo
 
 ### Phase 5: hide private auction columns 🧑‍💻 (highest chance of breaking pages)
 
+> **Built 2026-12-22, not deployed.** Differs from the plan below: `winner_id` and `highest_bidder_id` are hidden too (own id, or zeros for "someone else"), as the security report asks. Deploy order: `supabase/README.md`, "Who can read auctions".
+
 Staff and members share one database role, and `select *` fails outright once any column is hidden. So reads move to two views, which leaves the ~20 screens using `subscriber_ids` mostly unchanged.
 
 | View | Who | Contents |

@@ -56,18 +56,18 @@ export function useBidAlerts(user) {
       ({ data, event }) => {
         if (event !== "UPDATE" || !data?.id) return;
         const prev = mine.current.get(data.id);
-        const stillIn = !data.subscriber_ids || data.subscriber_ids.includes(userId);
-        if (!stillIn || CLOSED.has(data.status)) {
+        if (!prev) return;
+        // Live updates don't say who is seated. A relaunch empties every seat.
+        if (data.subscriber_count === 0 || CLOSED.has(data.status)) {
           mine.current.delete(data.id);
           return;
         }
         const next = {
-          title: data.title ?? prev?.title,
-          price: data.current_price !== undefined ? Number(data.current_price) || 0 : prev?.price ?? 0,
-          round: data.round ?? prev?.round ?? 1,
+          title: data.title ?? prev.title,
+          price: data.current_price !== undefined ? Number(data.current_price) || 0 : prev.price,
+          round: data.round ?? prev.round,
         };
         mine.current.set(data.id, next);
-        if (!prev) return;
 
         const { t: tr, format: fmt } = tRef.current;
         if (next.round > prev.round) {

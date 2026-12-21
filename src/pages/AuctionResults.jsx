@@ -58,6 +58,13 @@ export default function AuctionResults() {
     return Number(b.amount) - Number(a.amount);
   });
 
+  // The winning bid is found by its amount: auction.winner_id only identifies
+  // the viewer, never another member.
+  const winningBid = auction.winner_id
+    ? bids.find((b) => !b.burned && Number(b.round || 1) === Number(auction.round || 1)
+      && Number(b.amount) === Number(auction.current_price))
+    : null;
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 pb-24" dir={dir}>
       <div className="flex items-center gap-3">
@@ -89,7 +96,7 @@ export default function AuctionResults() {
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{copy.winner}</p>
                 <p className="truncate font-display text-lg font-extrabold text-foreground">
-                  {auction.winner_name || maskName(auction.winner_id, names)}
+                  {auction.winner_name || (winningBid ? maskName(winningBid.user_id, names) : "—")}
                 </p>
               </div>
               <div className="ms-auto text-end">
@@ -144,8 +151,7 @@ export default function AuctionResults() {
         ) : (
           <ul className="divide-y divide-border">
             {sorted.map((b, i) => {
-              const isWinning = auction.winner_id && b.user_id === auction.winner_id
-                && Number(b.amount) === Number(auction.current_price);
+              const isWinning = b.id === winningBid?.id;
               return (
                 <li key={b.id} className="flex items-center gap-3 py-2.5">
                   <span className={cn(

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useAuctionPause } from "@/lib/auctionPause";
+import { needsReread, throttled } from "@/lib/auctionRows";
 import { auctionKeys, bidKeys, chatKeys, fulfilmentKeys, walletKeys } from "./keys";
 
 export const BID_PAGE = 50;
@@ -10,6 +11,7 @@ const RECENT_BIDS_POLL_MS = 15_000;
 const RECENT_BIDS_THROTTLE_MS = 1000;
 const BID_SUMMARY_FIELDS = "auction_id,user_id,amount,archived,burned";
 const BID_STATE_THROTTLE_MS = 1500;
+const AUCTION_REREAD_THROTTLE_MS = 700;
 const SEALED_BID_STATE_POLL_MS = 5000;
 const EMPTY_BID_STATE = { burned: [], mine: [] };
 
@@ -360,12 +362,16 @@ export function useLiveAuction(id) {
       reload();
       reloadBidState();
     };
-    // Only this auction's rows are streamed; each event is applied directly to
-    // the cached data instead of triggering a re-fetch.
+    // Only this auction's rows are streamed. Plain edits are applied straight to
+    // the cached row; a new price, status, seat or winner re-reads it, because
+    // events don't say who leads, joined or won.
+    const detailKey = auctionKeys.detail(id);
+    const reread = throttled(() => qc.invalidateQueries({ queryKey: detailKey }), AUCTION_REREAD_THROTTLE_MS);
     const u1 = base44.entities.Auction.subscribe(
       (ev) => {
         if (ev.type === "delete") return;
-        qc.setQueryData(auctionKeys.detail(id), (prev) => mergeKnownFields(prev, ev.data));
+        if (needsReread(qc.getQueryData(detailKey), ev.data)) reread.run();
+        else qc.setQueryData(detailKey, (prev) => mergeKnownFields(prev, ev.data));
       },
       { filter: `id=eq.${id}`, onReconnect: resync },
     );
@@ -377,6 +383,7 @@ export function useLiveAuction(id) {
       { filter: `auction_id=eq.${id}`, onReconnect: resync },
     );
     return () => {
+      reread.cancel();
       u1();
       u2();
     };
