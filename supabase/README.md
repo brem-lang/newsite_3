@@ -107,6 +107,14 @@ then `docker compose up -d --no-deps functions`. Without these values alerts are
 Failed alerts wait in `telegram_outbox` and are retried every minute for up to 24 hours.
 Status, switches and a test button: Admin → System.
 
+### Payment gateway keys
+
+Only super admins can save them (Admin → Payment methods), and nobody can read them
+back: the screen shows "set" and the last 4 characters. Deploy in this order: the `api`
+function, the front end, then `migrations/20261231000000_payment_secrets_write_only.sql`.
+Then create a new Stripe secret key, save it, and revoke the old one, because staff
+could read it before.
+
 ### Member verification
 
 Confirming the email address verifies a member, so they can join and bid at

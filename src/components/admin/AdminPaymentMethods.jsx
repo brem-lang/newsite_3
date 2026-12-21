@@ -1,8 +1,8 @@
 import React, { useCallback, useState } from "react";
 import { CreditCard, Plus, Pencil, Trash2, X, Check, Coins } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { useQueryClient } from "@tanstack/react-query";
-import { useAdminData, adminSection, warmAdmin } from "@/lib/queries/admin";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAdminCapabilities, useAdminData, adminSection, warmAdmin } from "@/lib/queries/admin";
 import { adminKeys } from "@/lib/queries/keys";
 import { configKeys } from "@/lib/queries/keys";
 import { useI18n } from "@/lib/i18n";
@@ -29,6 +29,15 @@ const loadSection = async () => {
   return { methods: rows || [] };
 };
 
+const credentialKey = (methodId) => [...adminKeys.paymentMethods(), "credential", methodId];
+
+/** Server call that raises its error. */
+const callServer = async (name, payload) => {
+  const res = await base44.functions.invoke(name, payload);
+  if (res.data?.error) throw new Error(res.data.error);
+  return res.data;
+};
+
 /** Route loader: everything this panel paints, before it opens. */
 export const prefetch = (qc) =>
   Promise.all([
@@ -51,6 +60,8 @@ export default function AdminPaymentMethods() {
   const methods = data?.methods ?? NONE;
   const rates = useTopupRates();
   const canManageRates = useCanManageRates();
+  const { data: caps } = useAdminCapabilities();
+  const isSuper = !!caps?.is_super;
   const [tab, setTab] = useState(null);
   const [addingCurrency, setAddingCurrency] = useState(false);
   const [dialog, setDialog] = useState(false);
@@ -78,13 +89,7 @@ export default function AdminPaymentMethods() {
     setDialog(true);
   };
   const openEdit = (method) => {
-    setForm({ ...emptyForm(), ...method, currency: method.currency || "", id: method.id, hasCred: method.type === "live_gateway" });
-    if (method.type === "live_gateway") {
-      base44.entities.PaymentMethodCredential.filter({ payment_method_id: method.id }).then((rows) => {
-        const c = rows?.[0] || {};
-        setForm((f) => ({ ...f, credId: c.id || "", secret_key: c.secret_key || "", publishable_key: c.publishable_key || "" }));
-      }).catch(() => {});
-    }
+    setForm({ ...emptyForm(), ...method, currency: method.currency || "", id: method.id });
     setDialog(true);
   };
 
@@ -109,11 +114,15 @@ export default function AdminPaymentMethods() {
       } else {
         const created = await base44.entities.PaymentMethod.create(payload);
         methodId = created.id;
+        // If saving the keys fails below, trying again must not add a second method.
+        setForm((f) => ({ ...f, id: methodId }));
       }
-      if (form.type === "live_gateway" && methodId) {
-        const cred = { payment_method_id: methodId, secret_key: form.secret_key, publishable_key: form.publishable_key };
-        if (form.credId) await base44.entities.PaymentMethodCredential.update(form.credId, cred);
-        else await base44.entities.PaymentMethodCredential.create(cred);
+      // Keys only go in: blank fields keep what is saved, and nothing reads them back.
+      if (form.type === "live_gateway" && isSuper && (form.secret_key.trim() || form.publishable_key.trim())) {
+        const status = await callServer("setPaymentCredential", {
+          payment_method_id: methodId, secret_key: form.secret_key, publishable_key: form.publishable_key,
+        });
+        qc.setQueryData(credentialKey(methodId), status);
       }
       toast.success(m.saved);
       setDialog(false);
@@ -129,8 +138,7 @@ export default function AdminPaymentMethods() {
   const remove = async (id) => {
     if (!(await askConfirm({ title: t.admin.confirm.deletePaymentMethod, description: t.admin.confirm.cannotUndo, confirmLabel: t.admin.confirm.delete, destructive: true }))) return;
     try {
-      const creds = await base44.entities.PaymentMethodCredential.filter({ payment_method_id: id });
-      if (creds?.[0]) await base44.entities.PaymentMethodCredential.delete(creds[0].id);
+      // The database deletes the method's keys with it.
       await base44.entities.PaymentMethod.delete(id);
       toast.success(m.deleted);
       load();
@@ -274,11 +282,7 @@ export default function AdminPaymentMethods() {
                 <Textarea value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} />
               </Field>
               {form.type === "live_gateway" && (
-                <div className="space-y-3 rounded-xl bg-muted/30 border border-border p-3">
-                  <p className="text-xs font-semibold text-muted-foreground">{t.admin.payments.credentials}</p>
-                  <Field label={m.methodSecret}><Input type="password" value={form.secret_key} onChange={(e) => setForm({ ...form, secret_key: e.target.value })} placeholder="sk_live_…" /></Field>
-                  <Field label={m.methodPublishable}><Input value={form.publishable_key} onChange={(e) => setForm({ ...form, publishable_key: e.target.value })} placeholder="pk_live_…" /></Field>
-                </div>
+                <GatewayKeys methodId={form.id} form={form} setForm={setForm} canEdit={isSuper} />
               )}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="w-4 h-4" />
@@ -297,7 +301,54 @@ export default function AdminPaymentMethods() {
 }
 
 function emptyForm() {
-  return { id: "", name: "", type: "manual", currency: "PHP", provider: "", logo: "", instructions: "", enabled: true, display_order: 0, secret_key: "", publishable_key: "", credId: "" };
+  return { id: "", name: "", type: "manual", currency: "PHP", provider: "", logo: "", instructions: "", enabled: true, display_order: 0, secret_key: "", publishable_key: "" };
+}
+
+/**
+ * A gateway's keys. Saved keys are never sent to the browser: everyone sees
+ * whether one is set and its last 4 characters, super admins can replace it.
+ */
+function GatewayKeys({ methodId, form, setForm, canEdit }) {
+  const { t } = useI18n();
+  const m = t.admin.payments;
+  const { data, isError } = useQuery({
+    queryKey: credentialKey(methodId),
+    queryFn: () => callServer("paymentCredentialStatus", { payment_method_id: methodId }),
+    enabled: !!methodId,
+    staleTime: 0,
+  });
+
+  const status = (key) => {
+    if (!methodId) return m.keyNotSet;
+    if (isError) return m.keyUnknown;
+    if (!data) return "…";
+    if (!data[key]?.set) return m.keyNotSet;
+    return data[key].last4 ? m.keySetEnding.replace("{last4}", data[key].last4) : m.keySet;
+  };
+  const keyInput = (field, props) => (
+    <Input
+      value={form[field]}
+      onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+      autoComplete="off"
+      spellCheck={false}
+      {...props}
+    />
+  );
+
+  return (
+    <div className="space-y-3 rounded-xl bg-muted/30 border border-border p-3">
+      <p className="text-xs font-semibold text-muted-foreground">{m.credentials}</p>
+      <Field label={m.methodSecret}>
+        {canEdit ? keyInput("secret_key", { type: "password", autoComplete: "new-password", placeholder: "sk_live_…" }) : null}
+        <p className="text-xs text-muted-foreground">{status("secret")}</p>
+      </Field>
+      <Field label={m.methodPublishable}>
+        {canEdit ? keyInput("publishable_key", { placeholder: "pk_live_…" }) : null}
+        <p className="text-xs text-muted-foreground">{status("publishable")}</p>
+      </Field>
+      <p className="text-xs text-muted-foreground">{canEdit ? m.keysHint : m.keysSuperOnly}</p>
+    </div>
+  );
 }
 
 function Field({ label, children }) {

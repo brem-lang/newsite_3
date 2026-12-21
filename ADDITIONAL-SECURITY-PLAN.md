@@ -52,7 +52,7 @@ Source: `additional-security.md`. Checked 2026-12-21 against the code and, with 
       where lower(p.email) is distinct from lower(u.email);
      ```
 2. **Chat names set by the database.** A `before insert` trigger on `auction_messages` sets `author_name` from the member's profile, or "Member" if empty. Never the email. Replace old rows whose name contains `@`.
-3. **Payment secrets write-only.** New super-admin action `setPaymentCredential` in the `api` function, plus a status action returning only "set / not set" and the last 4 characters. The form stops loading the secret. Then drop the table's policy and revoke it from `authenticated`.
+3. **Payment secrets write-only.** *(Built 2026-12-21, not deployed. Super admins only. Also closes `api_keys` to the browser.)* New super-admin action `setPaymentCredential` in the `api` function, plus a status action returning only "set / not set" and the last 4 characters. The form stops loading the secret. Then drop the table's policy and revoke it from `authenticated`.
    - Deploy in order: function, front end, then the revoke.
 4. **Length limits** in `handle_new_user` (names 100, phone 40, country 80). Today a direct API call can store any length.
 

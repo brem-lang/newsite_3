@@ -22,7 +22,6 @@ type Row = any;
 
 const TABLES: Record<string, string> = {
   ActivityLog: "activity_logs",
-  ApiKey: "api_keys",
   Auction: "auctions",
   AuctionCostItem: "auction_cost_items",
   AuctionFinanceOverride: "auction_finance_overrides",
@@ -43,7 +42,6 @@ const TABLES: Record<string, string> = {
   Page: "pages",
   ParticipantNote: "participant_notes",
   PaymentMethod: "payment_methods",
-  PaymentMethodCredential: "payment_method_credentials",
   RefundRequest: "refund_requests",
   Report: "reports",
   Role: "roles",

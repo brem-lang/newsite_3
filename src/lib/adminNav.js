@@ -35,8 +35,9 @@ export const SECTIONS = {
   system: { icon: Activity, label: (t) => t.admin.tabs.system },
   bidmonitor: { icon: ActivitySquare, label: (t) => t.admin.tabs.bidmonitor },
   activitylog: { icon: History, label: (t) => t.admin.tabs.activitylog },
-  // API keys (AdminApiKeys.jsx) is hidden: nothing checks the saved keys yet. To bring
-  // it back, list "apikeys" here, in GROUPS below and in adminPanels.js.
+  // API keys (AdminApiKeys.jsx) is hidden: nothing checks the saved keys, and the
+  // browser can't read the api_keys table. To bring it back, rebuild it on server actions
+  // that never return a key, then list "apikeys" here, in GROUPS below and in adminPanels.js.
   reports: { icon: Flag, label: (t) => t.admin.tabs.reports },
   testmode: { icon: FlaskConical, label: (t) => t.admin.tabs.testmode || "Test mode" },
   settings: { icon: Settings, label: (t) => t.admin.tabs.settings },

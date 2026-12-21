@@ -1675,6 +1675,62 @@ async function credentialFor(methodId: string) {
   return (data?.[0] as Row) || null;
 }
 
+/** What the admin screen may know about a saved key: that it exists, and its last 4 characters. */
+const keyHint = (value: unknown) => {
+  const key = String(value || "");
+  return { set: !!key, last4: key.length >= 12 ? key.slice(-4) : "" };
+};
+
+/** Admin: is a gateway's key saved? Never returns the key itself. */
+async function paymentCredentialStatus(_actor: Row, body: Payload) {
+  const methodId = body["payment_method_id"];
+  if (!methodId) return fail("method_required");
+  const cred = await credentialFor(methodId);
+  return ok({ secret: keyHint(cred?.["secret_key"]), publishable: keyHint(cred?.["publishable_key"]) });
+}
+
+/**
+ * Super admin: save a gateway's keys. A blank field keeps the saved key. The
+ * keys are write-only: no action sends them back.
+ */
+async function setPaymentCredential(actor: Row, body: Payload) {
+  if (!actor["is_super"]) return fail("Only a super admin can change payment keys", 403);
+  const methodId = body["payment_method_id"];
+  if (!methodId) return fail("method_required");
+  const method = await getRow("payment_methods", methodId);
+  if (!method) return fail("not_found", 404);
+  if (method["type"] !== "live_gateway") return fail("Only live gateways use keys");
+
+  const secret = String(body["secret_key"] || "").trim();
+  const publishable = String(body["publishable_key"] || "").trim();
+  for (const key of [secret, publishable]) {
+    // Printable ASCII, no spaces: anything else is a bad paste.
+    if (key && !/^[!-~]{8,500}$/.test(key)) return fail("That key doesn't look right. Copy it again.");
+  }
+  if (/^pk_/.test(secret)) return fail("That is a publishable key. Enter the secret key.");
+  // The publishable field isn't treated as a secret, so never store one there.
+  if (/^(sk|rk|whsec)_/.test(publishable)) return fail("That is a secret key. Enter the publishable key.");
+
+  const values: Row = {};
+  if (secret) values["secret_key"] = secret;
+  if (publishable) values["publishable_key"] = publishable;
+  if (!Object.keys(values).length) return paymentCredentialStatus(actor, body);
+
+  const { data: updated } = await mustWrite(
+    admin.from("payment_method_credentials").update(values).eq("payment_method_id", methodId).select("id"),
+  );
+  if (!updated?.length) {
+    await mustWrite(
+      admin.from("payment_method_credentials").insert({ ...values, payment_method_id: methodId, created_by: actor["id"] }),
+    );
+  }
+
+  // Which keys changed, never their values.
+  await logAdminAction(actor, "payment_keys_changed", "payment_method", String(methodId),
+    JSON.stringify({ method: method["name"], changed: Object.keys(values) }));
+  return paymentCredentialStatus(actor, body);
+}
+
 async function requestRefund(user: Row, body: Payload) {
   const txnId = body["original_transaction_id"];
   if (!txnId) return fail("Missing transaction");
@@ -3179,6 +3235,8 @@ const ADMIN_HANDLERS: Record<string, (actor: Row, body: Payload) => Promise<Resu
   telegramStatus,
   telegramTest,
   setTopupRate,
+  paymentCredentialStatus,
+  setPaymentCredential,
   resolveRefund,
   updateFulfilment,
   addStaff,
@@ -3232,6 +3290,8 @@ const ACTION_CAPABILITY: Record<string, string> = {
   telegramStatus: "system.manage",
   telegramTest: "system.manage",
   setTopupRate: "fx.manage",
+  paymentCredentialStatus: "payments.approve",
+  setPaymentCredential: "payments.approve", // and super admin, checked in the handler
   resolveRefund: "refunds.resolve",
   listWinnerPayments: "finance.view",
   markWinnerPaid: "winners.manage",
